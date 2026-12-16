@@ -39,3 +39,17 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Absurd Social Lab
+
+Read [ROADMAP.md](ROADMAP.md) and [the storage notes](src/services/README.md) before changing the product or its data. This repository owns the mobile app. Leave the sibling Next.js website untouched.
+
+- Build a conversation-first social network where people introduce themselves as characters. Humor, fictional details, real photos and serious self-expression are equally welcome. Keep everything beyond a name optional and free-form.
+- Use character introductions with a prominent portrait, a readable short introduction, compact attributes and dispatches. Avoid personal-brand layouts, popularity metrics, ranking, combat, levels, points and mandatory gamification. Keep the existing visual direction until the owner chooses a new one.
+- Use “character” in the UI. The internal Persona model represents a public character. Never surface account emails, credentials or private settings in profile data. Keep accounts, characters, dispatches, social relationships and preferences distinct. Preserve many characters per account and stable IDs across edits.
+- Keep shared styles and theme definitions in src/theme. Sunflower Yellow is the default. Preserve Black and White and Jungle Green.
+- Keep screens thin. Use useLab for state changes, src/logic for pure rules and src/services for storage and platform integrations. Preserve the startup read barrier, ordered writes, explicit schema migrations and author references. Add a restoration test for every schema change.
+- Store only non-sensitive data in AsyncStorage. Persist managed relative portrait filenames. Keep binary images out of JSON. Preserve prior portraits until the replacement snapshot saves.
+- Local development currently has one device collection. Login and sign-up are placeholders. Backend integration, account linking and remote storage need a separate approved phase.
+- Run npm test with Node 24, npx expo lint, npx tsc --noEmit and npx expo-doctor after each stage. Distinguish web and bundle checks from real device tests.
+- Keep environment files, credentials, generated builds and dependency directories out of Git. Obtain approval for a commit. Never push without authorization.
