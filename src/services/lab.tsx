@@ -7,8 +7,6 @@ import type { CharacterInput, Status } from '@/types/models';
 import { deletePortrait } from './portrait-files';
 import { createLocalStore, type LabData, type LabRepository } from './storage';
 
-const local = createLocalStore(AsyncStorage, themes, defaultTheme, deletePortrait);
-
 function useLabState(initial: LabData, repository: LabRepository) {
   const [data, setData] = useState(initial);
   const [failed, setFailed] = useState(false);
@@ -69,12 +67,19 @@ function useLabState(initial: LabData, repository: LabRepository) {
 
 const LabContext = createContext<ReturnType<typeof useLabState> | null>(null);
 
-export function LabProvider({ children, initial }: { children: ReactNode; initial: LabData }) {
-  const lab = useLabState(initial, local);
+export function LabProvider({ children, initial, repository }: {
+  children: ReactNode; initial: LabData; repository: LabRepository;
+}) {
+  const lab = useLabState(initial, repository);
   return <LabContext.Provider value={lab}>{children}</LabContext.Provider>;
 }
 
-export function useRestoreLab() {
+// The keyed parent remounts this hook on every identity change. A pending
+// write or portrait cleanup always retains the scope that created it.
+export function useRestoreLab(scope: string) {
+  const [local] = useState(() => createLocalStore(
+    AsyncStorage, themes, defaultTheme, name => deletePortrait(scope, name), scope,
+  ));
   const [initial, setInitial] = useState<LabData>();
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState({ recover: false });
@@ -86,8 +91,8 @@ export function useRestoreLab() {
       reason => { if (current) setError(reason ?? new Error()); },
     );
     return () => { current = false; };
-  }, [attempt]);
-  return { initial, error, retry(recover = false) { setError(undefined); setAttempt({ recover }); } };
+  }, [attempt, local]);
+  return { initial, repository: local, error, retry(recover = false) { setError(undefined); setAttempt({ recover }); } };
 }
 
 export function useLab() {

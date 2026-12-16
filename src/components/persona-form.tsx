@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { useAuth } from '@/auth/provider';
 import { Portrait } from '@/components/portrait';
 import { Action, Field } from '@/components/screen';
 import { nameTaken } from '@/logic/personas';
@@ -26,6 +27,7 @@ export function PersonaForm({ character, onSaved, onCancel }: {
   onSaved?: () => void;
   onCancel?: () => void;
 }) {
+  const { scope } = useAuth();
   const { personas, savePersona } = useLab();
   const { styles } = useLabTheme();
   const [draft, setDraft] = useState<CharacterInput>(() => ({
@@ -69,7 +71,7 @@ export function PersonaForm({ character, onSaved, onCancel }: {
   async function submit() {
     setBusy(true);
     try {
-      const photo = preview ? await storePortrait(preview) : draft.photo;
+      const photo = preview ? await storePortrait(scope, preview) : draft.photo;
       savePersona({ ...draft, photo }, character?.id);
       onSaved?.();
     } catch {

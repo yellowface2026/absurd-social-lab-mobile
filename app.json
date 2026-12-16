@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "absurd-social-lab-mobile",
+    "name": "Absurd Social Lab",
     "slug": "absurd-social-lab-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -40,7 +40,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

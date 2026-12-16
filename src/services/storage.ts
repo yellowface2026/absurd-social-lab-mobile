@@ -1,7 +1,17 @@
 import type { Persona, Status } from '../types/models';
 import type { ThemeId } from '../theme';
 
-const key = 'absurd-social-lab/local';
+export function collectionPaths(scope: string) {
+  if (scope === 'guest') {
+    return { key: 'absurd-social-lab/local', portraits: 'character-portraits' };
+  }
+  if (!/^[a-z0-9.-]+-[a-f0-9-]{36}$/i.test(scope)) throw new Error('Invalid collection');
+  return {
+    key: 'absurd-social-lab/accounts/' + scope,
+    portraits: 'character-portraits-' + scope,
+  };
+}
+
 const version = 2;
 
 export type LabData = {
@@ -81,7 +91,9 @@ function photoNames(data: LabData) {
 export function createLocalStore(
   storage: KeyValueStore, themes: readonly { id: ThemeId }[], defaultTheme: ThemeId,
   discardPhoto?: (name: string) => Promise<void>,
+  scope = 'guest',
 ) {
+  const { key } = collectionPaths(scope);
   const empty = (): LabData => ({
     personas: [], statuses: [], preferences: { activeId: '', themeId: defaultTheme },
   });

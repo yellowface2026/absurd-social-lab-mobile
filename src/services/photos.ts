@@ -26,9 +26,9 @@ export async function choosePortrait() {
   }
 }
 
-export async function storePortrait(uri: string) {
+export async function storePortrait(scope: string, uri: string) {
   // Unique names also invalidate image caches after a replacement.
   const name = Date.now() + '-' + Math.random().toString(36).slice(2) + '.jpg';
-  await keepPortrait(uri, name);
+  await keepPortrait(scope, uri, name);
   return name;
 }
