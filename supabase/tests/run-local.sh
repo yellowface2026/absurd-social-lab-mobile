@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Requires PostgreSQL 16+ binaries on PATH. Only ever target our disposable cluster.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGPASSWORD PGPASSFILE
+root=$(mktemp -d /tmp/asl-postgres.XXXXXXXX)
+export PGHOST="$root" PGUSER=asl_test_admin PGDATABASE=postgres PGPORT=5432
+trap 'if [[ -f "$root/data/postmaster.pid" ]]; then pg_ctl -D "$root/data" -m fast -w stop >/dev/null; fi; rm -rf -- "$root"' EXIT
+
+initdb -D "$root/data" -U "$PGUSER" --auth-local=trust --auth-host=reject \
+  --locale=C.UTF-8 --encoding=UTF8 --no-sync >/dev/null
+pg_ctl -D "$root/data" -o "-h '' -k $root" -l "$root/server.log" -w start >/dev/null \
+  || { cat "$root/server.log"; exit 1; }
+
+psql=(psql -X -q -v ON_ERROR_STOP=1)
+"${psql[@]}" --single-transaction -f fixture.sql
+"${psql[@]}" --single-transaction -f ../migrations/20261217002320_characters.sql
+"${psql[@]}" --single-transaction -f ../migrations/20261217002321_dispatches.sql
+"${psql[@]}" -f authorization.sql
+
+# Exercise a logical restore with a populated parent/child pair and actual ACLs.
+"${psql[@]}" <<'SQL'
+set role authenticated;
+set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
+insert into asl_social.characters (display_name) values ('Restore') returning id \gset
+insert into asl_social.dispatches (character_id, content) values (:'id', 'Retained');
+SQL
+pg_dump --format=custom --file="$root/snapshot"
+createdb restored
+pg_restore --exit-on-error --dbname=restored "$root/snapshot"
+"${psql[@]}" -d restored <<'SQL'
+set role authenticated;
+set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
+do $$
+begin
+  if (select count(*) from asl_social.characters c join asl_social.dispatches d
+      on d.character_id = c.id where c.display_name = 'Restore' and d.content = 'Retained') <> 1
+    then raise exception 'Missing restored author or dispatch'; end if;
+end $$;
+set request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","is_anonymous":false}';
+do $$
+begin
+  if exists (select id from asl_social.characters) or exists (select id from asl_social.dispatches)
+     or has_column_privilege('asl_social.characters', 'owner_id', 'SELECT')
+    then raise exception 'Restored privacy checks failed'; end if;
+end $$;
+SQL
+echo 'PASS: logical backup and restore, author link and account isolation'
