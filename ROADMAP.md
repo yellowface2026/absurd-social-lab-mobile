@@ -8,9 +8,26 @@ Absurd Social Lab is the internal project name. The provisional display name liv
 
 ## Phase 3A · Accounts and authentication
 
-The mobile client implements email registration, password login, device logout, session restoration and refresh, private account settings, protected routes and PKCE confirmation. Live Supabase credentials, email delivery, native secure storage and device testing remain operator checks. The mobile app makes no social database or cloud storage calls.
+The mobile client implements email registration, password login, device logout, session restoration and refresh, private account settings, protected routes and PKCE confirmation. The owner verified live email/password login on a physical Samsung Android device. The mobile app makes no social database or cloud storage calls.
 
 Phase 2 remains available within each collection. It includes multiple characters, switching in the profile and composer, editable introductions and attributes, portraits, chronological text dispatches with moods, and Sunflower Yellow, Black and White and Jungle Green themes. The feed resolves each author's current name and photo by character ID.
+
+### Verification record
+
+On 17 December 2026, local checkpoint `b65bc4e` followed Phase 3A (`ecd9292`) and Phase 2 (`3fdafba`). It changed only the package manifest and lockfile. Expo went from 58.1.3 to 58.1.4, @expo/ui from 58.1.2 to 58.2.0, expo-router from 58.1.0 to 58.1.1 and react-native-worklets from 0.13.0 to 0.13.3. SDK 58 remains in use.
+
+| Evidence | Outcome |
+| --- | --- |
+| Automated checks | Node 24.14.0 passed all 22 tests, including nine synthetic Auth and isolation tests. Expo lint and TypeScript passed. The online dependency check was current and Expo Doctor passed 20/20. |
+| Development startup | Metro started on localhost. The web page and both platform manifests returned HTTP 200. |
+| Production exports | `npx expo export --platform all` generated Android and iOS Hermes bundles and web client and server output in a temporary directory. No native binary was built, installed or signed. |
+| Production web app | An isolated headless Chromium-based browser exercised the exported app. Guest creation, editing, switching authors in both screens, portrait selection, replacement and removal, dispatch and mood, all themes, reload and explicit backup and recovery of a synthetic damaged collection passed. A separate export without configuration opened guest mode and showed setup guidance. |
+| Browser with simulated Auth | The real client and screens used intercepted responses. Login, authenticated identity, guarded routes, reverified reload, failed verification and retry, refresh, denied refresh, local logout, Back, A → B → A and unchanged guest data passed. Also checked malformed email, wrong password, interrupted login, pending signup, empty callback and a synthetic web S256 PKCE exchange. These were temporary browser checks outside the committed test suite. |
+| Live Supabase service | Both public settings in ignored `.env.local` matched the website and were present in all three bundles. A read-only request to the project's public Auth settings returned HTTP 200. Email was enabled, registration allowed and automatic email confirmation off. |
+| Physical Samsung Android | The owner successfully signed in using email and password with a real Supabase account. OS version, client and build were not recorded. This confirms login only. |
+| Physical iOS | Unverified. |
+
+**Open acceptance work.** The remaining manual checks include account display, restart persistence, encrypted storage, refresh, logout, protected navigation, account and guest isolation, registration, confirmation links, errors and Phase 2 regressions. The public settings response does not verify the redirect allowlist, email template or delivery. This checkout has no `expo-dev-client` dependency or `eas.json`. Check the actual installed build before relying on native links. Record only OS, client, build, pass or fail and redacted symptoms.
 
 ### Account boundaries
 
@@ -25,7 +42,7 @@ Phase 2 remains available within each collection. It includes multiple character
 1. Confirm the existing website's Supabase project is suitable for development. It uses public URL and publishable key settings, server-side sessions and a web confirmation route. Sharing the project shares Auth accounts and email settings. Use a development project if changes could affect production. Do not copy website cookies, callbacks or server credentials.
 2. In the mobile root run `cp -n .env.example .env.local` and edit the ignored file locally. From the project's Connect dialog or Settings → API Keys, use the HTTPS project origin for `EXPO_PUBLIC_SUPABASE_URL` and the publishable key for `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The client accepts the modern publishable format only. Leave the committed template blank. Expo inlines public variables into the bundle, so never put privileged credentials in these files or in client code.
 3. In Authentication → Sign In / Providers → Email, verify the Email provider and new signups are allowed for testing. Keep Confirm email enabled. Use a confirmed test account for the first login. Login does not require the email callback.
-4. In Authentication → URL Configuration → Redirect URLs, add the exact mobile redirect `absurdsociallabmobile://auth/confirm` and save. Preserve existing website entries and the Site URL. For a separate web build, allow its own exact origin plus `/auth/confirm`. Mobile always uses the app scheme. An unlisted redirect may fall back to the project's Site URL.
+4. In Authentication → URL Configuration → Redirect URLs, check for `absurdsociallabmobile://auth/confirm`. Preserve the existing website entry `http://localhost:3000/auth/confirm` and Site URL. A separate Expo web build needs its own exact origin plus `/auth/confirm` for registration. Mobile always uses the app scheme. If an entry is missing, record the issue for the project owner. An unlisted redirect may fall back to the project's Site URL.
 5. In Authentication → Email Templates → Confirm signup, check that the mobile email link uses the Supabase-generated `{{ .ConfirmationURL }}`. A website-only template hardcoded to its own token-hash verification route may intercept mobile confirmations. Coordinate any edits with the website owner. If the website needs its current custom flow, use a separate development project or a conditional template that uses the generated link only when `{{ .RedirectTo }}` is the mobile redirect. Never disable confirmation to work around routing.
 6. Supabase's default mail service restricts recipients to project team addresses and rate limits delivery. Check the email address, spam folder, project Auth logs and SMTP settings. Use an approved test address or an already approved SMTP setup. No dashboard changes were made by the mobile implementation.
 7. With Node 24, install the locked packages using `npm ci` on a fresh checkout. Run `npx expo start --clear` after configuring the environment or changing the display name. Use an installed native build containing the current modules and URL scheme. Rebuild stale development clients. Expo Go does not register this custom scheme. Do not use a website localhost callback for mobile.
@@ -44,16 +61,15 @@ Guest records, character snapshots and local images are unencrypted. Per-account
 
 ## Manual verification
 
-Run `npm test`, `npx expo lint`, `npx tsc --noEmit` and `npx expo-doctor`. Unit tests use synthetic sessions. Run these checks separately on iOS and Android and record the build, OS and outcome.
+Run `npm test`, `npx expo lint`, `npx tsc --noEmit` and `npx expo-doctor`. For a live browser check, run `npx expo start --clear` and press **w**. Use the same browser profile and origin for each step. For each native platform repeat on one installation, recording client, build and OS. Do not uninstall, clear storage or share credentials or confirmation links.
 
-- [ ] Start without Supabase variables. Verify guest data still opens, login and signup show setup guidance, and the account route is inaccessible.
-- [ ] Create a guest character and portrait, post a dispatch with a mood, switch the theme and close the app. Restore configuration and restart. Choose Continue as guest and confirm everything remains.
-- [ ] Exit guest mode. Try direct navigation to Account, Feed and Create while signed out. Confirm no private data appears. Try an invalid password, then log in with confirmed test account A.
-- [ ] Verify a new account starts empty. Create characters, switch authors, choose photos, post dispatches and change theme. Confirm email appears only in Settings → Account settings.
-- [ ] Force-close and reopen. Check session, active character, portraits, dispatches and theme. Background beyond token expiry and resume online. Check refresh. Repeat offline and confirm expired access is blocked.
-- [ ] Log out. Try Back and a direct account link. Sign in as B and verify A's saved data and drafts are absent. Create a similarly named character and a different portrait. Return to A and then guest mode and verify each collection is unchanged.
-- [ ] Register an approved test address. With confirmation required verify pending state, then open the email on the same device with the app closed. Repeat with a fresh registration while the app is open. Verify the exchange or password login after confirmation. Check an expired or reused link while signed out.
-- [ ] Verify email delivery restrictions and missing, unavailable or invalid configuration produce usable errors. Avoid including secrets or complete confirmation links in logs or screenshots.
+1. **Login.** If in guest mode, open Settings → Exit guest mode. Use Log in with existing confirmed account A. Open Settings → Account settings and privately check the correct account and confirmation status. Open Characters, create a uniquely named test character, then Write a dispatch → Add to feed. This saves locally. Set a distinctive theme and portrait.
+2. **Restore.** Wait for saves to finish, force-close the app and reopen online. Verify the same account, character, dispatch, portrait and theme without signing in again.
+3. **Logout.** Use Settings → Account settings → Log out. Try Back and direct navigation to `/account`, `/feed` and `/create` while signed out. Verify the account email and collection remain inaccessible.
+4. **Account isolation.** Log in as confirmed account B. Check Feed and Characters for absence of A's test content and drafts. Create a distinct B marker. Log out and return to A. Check that A's content is intact and B's marker is absent.
+5. **Guest protection.** Log out, choose Continue as guest, verify earlier guest records and absence of A and B markers. Create a guest marker if needed, exit guest mode, sign in again and verify it was never imported. Check it remains after returning to guest mode.
+6. **Registration.** First verify the installed native build opens a harmless `absurdsociallabmobile://auth/confirm` link with no parameters while signed out. Expect “Could not finish sign-in” because the link contains no code. If it does not open the correct app, stop before signup. Check the redirect and template above. Use one approved unused address once, expect Check your email and no account access. Open the latest message on the initiating installation. Verify the resulting account, then log out and test password login. If the exchange fails but login works, record confirmation and callback separately.
+7. **Errors.** Check malformed email, one incorrect password attempt and an offline login. Background across expiry, resume online and verify refresh. Repeat offline and check that expired data is blocked. Restore connectivity and retry. For a missing-settings test use a separate launch with both public variables unset and `EXPO_NO_DOTENV=1 npx expo start --clear`. Expect guest access, setup notices and no account access. Keep the existing environment file intact.
 
 ### Phase 2 regression checklist within a guest or account collection
 
@@ -73,6 +89,8 @@ Run separately on iOS and Android. Record the OS, client and build, and any fail
 
 ## Phase 3B and later
 
-Design account ownership, private preferences and public character records with separate access controls. Use the verified account ID for ownership, a distinct server ID for each character and stable author references for dispatches. Plan row-level security tests with two accounts before enabling database access. Design an explicit, opt-in import with ID mapping, duplicate prevention, rollback and conflict handling. Plan protected portrait storage separately. No automatic guest migration.
+The [database and migration proposal](PHASE_3B.md) covers private Auth identity, multiple characters, public visibility, chronological dispatches, observations, replies, blocking, reporting, Storage and database-enforced ownership. The proposed initial audience is signed-in members. Current local IDs include slugs and numeric strings. Use private, retry-safe mappings and explicit consent for selected authenticated records. Never upload guest data automatically. No backend has been provisioned by this work.
+
+Phase 3B.1 covers local SQL and authorization tests for characters and dispatches. Community visibility is limited to authenticated members. Complete the remaining live acceptance checks and review the shared project's migration history and grants before any separately approved deployment. Verify access with two accounts through the Data API before enabling mobile writes.
 
 Later explore replies, conversations, image dispatches, Observe relationships and discovery without popularity ranking.

@@ -57,3 +57,9 @@ Read [ROADMAP.md](ROADMAP.md) and [the storage notes](src/services/README.md) be
 - Read the setup and verification sections in ROADMAP.md. Report mock, live service, bundle and physical device checks separately.
 - Run npm test with Node 24, npx expo lint, npx tsc --noEmit and npx expo-doctor after each stage. Distinguish web and bundle checks from real device tests.
 - Keep environment files, credentials, generated builds and dependency directories out of Git. Obtain approval for a commit. Never push without authorization.
+
+### Verification checkpoint · 17 December 2026
+
+- `b65bc4e` aligns the four SDK 58 dependencies. [The verification record](ROADMAP.md#verification-record) lists versions, bundle checks, browser coverage and open acceptance tests. The 22 Node tests and browser exercises with simulated Auth responses passed. The owner confirmed live Supabase email/password login on a physical Samsung Android device. All other manual checks remain open, including iOS.
+- Test an existing confirmed account in the app before sending a registration email. Keep passwords, tokens and links out of chat and logs. Preserve the website callback `http://localhost:3000/auth/confirm`. Verify the installed native client handles the mobile scheme independently.
+- [Phase 3B](PHASE_3B.md) starts with local SQL preparation and isolated authorization tests. Keep account identity private, enforce ownership and visibility in the database, and require explicit consent and retry-safe ID mapping for authenticated imports. Preserve the original guest collection. Remote migrations, cloud writes and uploads require separate approval.
