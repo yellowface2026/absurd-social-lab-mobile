@@ -91,6 +91,26 @@ Run separately on iOS and Android. Record the OS, client and build, and any fail
 
 The [database and migration proposal](PHASE_3B.md) covers private Auth identity, multiple characters, public visibility, chronological dispatches, observations, replies, blocking, reporting, Storage and database-enforced ownership. The proposed initial audience is signed-in members. Current local IDs include slugs and numeric strings. Use private, retry-safe mappings and explicit consent for selected authenticated records. Never upload guest data automatically. No backend has been provisioned by this work.
 
-Phase 3B.1 covers local SQL and authorization tests for characters and dispatches. Community visibility is limited to authenticated members. Complete the remaining live acceptance checks and review the shared project's migration history and grants before any separately approved deployment. Verify access with two accounts through the Data API before enabling mobile writes.
+Phase 3B.1 (`beceb0a`) covers local SQL and authorization tests for characters and dispatches. Community visibility is limited to authenticated members. Phase 3B.2 (`af18847`) added the [deployment preflight](supabase/PREFLIGHT.md), catalog query, ignore rules and two-account acceptance script. The local PostgreSQL 16.16 and PostgREST 16.8 results are recorded there.
+
+### Phase 3B.3 · Hosted inspection · 18 December 2026
+
+**NO-GO for production.** Supabase CLI 3.6.0 verified management access to `dqqrpojcdogfrxcygier` with the local credential store available. This resolves the earlier authentication blocker. The CLI identified the shared target as production. No recoverable backup was verified.
+
+| Read-only check | Result |
+| --- | --- |
+| Catalog | PostgreSQL 17.6 reported a read-only transaction. Across nine non-system schemas, `auth` had 27 tables, `storage` 10, `realtime` 3, `vault` one table and one view, and `extensions` two views. `graphql`, `graphql_public`, `pgbouncer` and `public` had no tables or views. Neither `asl_social` nor `asl_private` existed. |
+| Permissions | `postgres` can create schemas and reference the UUID primary key `auth.users(id)`. UUID generation, `auth.uid()` and `auth.jwt()` are available. Neither `anon` nor `authenticated` has role memberships, superuser status, RLS bypass, schema creation or SELECT on any `auth.users` column. Both receive broad default grants in `public`. Keep the dedicated schemas and explicit grants. Six enabled DDL event triggers were present. The sole publication, `supabase_realtime`, does not publish all tables. |
+| Data API | A configuration preview confirmed the API is enabled. Exposed schemas in order are `public`, `graphql_public`. The extra search path is `public`, `extensions`. Neither proposed schema appears in either list. |
+| History and preview | `supabase_migrations.schema_migrations` was absent and the CLI listed no remote versions. This cannot rule out manual changes. Both local SHA-256 hashes matched the preflight. The hosted dry run listed only `20261217002320_characters.sql` followed by `20261217002321_dispatches.sql`, with no roles or seeds and Vault skipped. |
+| Recovery | `backups list` returned an empty list and no physical recovery window. WAL-G was enabled and point-in-time recovery was disabled. No successful backup timestamp, retention period or tested restore was established. |
+
+The verified preview command was `npx supabase@3.6.0 db push --remote=dqqrpojcdogfrxcygier --skip-vault --dry-run`. No migration, remote setting change, user data upload or hosted acceptance write occurred.
+
+**Next session** — Check [Database → Backups](https://supabase.com/dashboard/project/dqqrpojcdogfrxcygier/database/backups) with the recovery owner. Record the latest usable restore point and retention. If none is available, obtain approval for an encrypted logical backup and an isolated restore rehearsal. [Database backups](https://supabase.com/docs/guides/platform/backups) exclude Storage object bytes. Confirm the shared migration process with the website owner and rehearse on approved staging before requesting production approval. Verify two-account access before enabling mobile writes.
+
+Node 24 passed all 22 tests. Expo lint, TypeScript and Expo Doctor (20/20) passed. The hosted acceptance script was syntax-checked only. No new bundle, browser or physical device checks were run.
+
+### Later work
 
 Later explore replies, conversations, image dispatches, Observe relationships and discovery without popularity ranking.
