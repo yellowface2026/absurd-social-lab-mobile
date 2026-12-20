@@ -1,4 +1,8 @@
-# Phase 3B.2 deployment review · 17 December 2026
+# Phase 3B deployment preflight
+
+**NO-GO · 20 December 2026.** [Phase 3B.3](../ROADMAP.md#phase-3b3--hosted-inspection--18-december-2026) resolved management access and verified the two-file hosted dry run. Phase 3B.4 confirmed Free plan status and found no usable hosted restore point. Follow the [recovery and rollback runbook](RECOVERY.md) before seeking deployment approval. The inspection below records the earlier baseline.
+
+## Phase 3B.2 review · 17 December 2026
 
 **Hold deployment.** The target is `dqqrpojcdogfrxcygier`. The app and website point to this project. A read-only Auth settings request returned HTTP 200 with a matching project reference header. No management connection was available. CLI 3.6.0 reported `AccessTokenRequiredError` on the hosted preview. There is no hosted migration plan to approve yet.
 
@@ -63,7 +67,7 @@ Check both applied versions and rerun the metadata query. Verify RLS is on both 
 
 **Data API exposure requires separate approval.** In **Integrations → Data API → Settings → Exposed schemas**, preserve the original list and order including its default schema. Append only `asl_social`. Never add `asl_private` to exposed schemas or extra search paths. Keep the extra search path, website schemas, Auth settings and website redirects unchanged. If the API is disabled or dashboard defaults would broaden grants, stop. Save only after reviewing the diff. Reopen settings and verify the list. Use `Accept-Profile: asl_social` for reads and `Content-Profile: asl_social` for mutations. Check website sign-in and existing reads before and after with its owner.
 
-**Recovery.** If the first file applies and the second fails, keep the schema unexposed. Inspect history and use a reviewed forward correction with renewed approval. For a privacy regression, halt mobile writes and have the operator withdraw only the new schema exposure. Preserve existing settings, rows and evidence. Avoid destructive rollback. Full database restore affects the website and Auth too. Require a coordinated incident decision, outage window and reconciliation of writes since the recovery point.
+**Recovery.** Follow the [migration-specific rollback procedure](RECOVERY.md#migration-specific-rollback). Stop writes, contain exposure and reconcile history with the actual catalog. The procedure distinguishes partial application, confirmed empty tables and existing or uncertain content. A full database restore would also affect the website and Auth.
 
 ## Hosted acceptance after separate authorization
 

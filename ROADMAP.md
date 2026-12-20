@@ -107,9 +107,17 @@ Phase 3B.1 (`beceb0a`) covers local SQL and authorization tests for characters a
 
 The verified preview command was `npx supabase@3.6.0 db push --remote=dqqrpojcdogfrxcygier --skip-vault --dry-run`. No migration, remote setting change, user data upload or hosted acceptance write occurred.
 
-**Next session** — Check [Database → Backups](https://supabase.com/dashboard/project/dqqrpojcdogfrxcygier/database/backups) with the recovery owner. Record the latest usable restore point and retention. If none is available, obtain approval for an encrypted logical backup and an isolated restore rehearsal. [Database backups](https://supabase.com/docs/guides/platform/backups) exclude Storage object bytes. Confirm the shared migration process with the website owner and rehearse on approved staging before requesting production approval. Verify two-account access before enabling mobile writes.
-
 Node 24 passed all 22 tests. Expo lint, TypeScript and Expo Doctor (20/20) passed. The hosted acceptance script was syntax-checked only. No new bundle, browser or physical device checks were run.
+
+### Phase 3B.4 · Recovery review · 20 December 2026
+
+**NO-GO.** Started at clean `33e5f99`, which already recorded Phase 3B.3. CLI 3.6.0 still had management access. The shared project is on Free. The backup listing returned no entries or physical recovery window. PITR was off. No usable recovery point or retention period is established.
+
+Read-only presence checks confirmed Auth users and identities. The website uses shared Auth. Storage buckets, objects, Vault entries and MFA factors returned no rows in those checks. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). The earlier PostgreSQL 16 synthetic restore does not establish recovery of hosted PostgreSQL 17.6 or Auth.
+
+Expo lint and TypeScript passed. This documentation-only review reused the previous 22/22 application tests and 20/20 Doctor results. No new mock, browser, bundle, live sign-in or physical device tests were run.
+
+**Next decision for Joy** — Approve the [encrypted logical backup and isolated restore rehearsal](supabase/RECOVERY.md) for the shared project. No export, restore, rollback, migration or hosted change was performed. Keep mobile data local. Before requesting deployment, demonstrate recovery, agree on migration ownership with the website owner and rehearse on approved staging. Data API exposure and hosted acceptance require separate approval before mobile writes.
 
 ### Later work
 
