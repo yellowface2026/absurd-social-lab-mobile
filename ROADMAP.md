@@ -117,7 +117,16 @@ Read-only presence checks confirmed Auth users and identities. The website uses 
 
 Expo lint and TypeScript passed. This documentation-only review reused the previous 22/22 application tests and 20/20 Doctor results. No new mock, browser, bundle, live sign-in or physical device tests were run.
 
-**Next decision for Joy** — Approve the [encrypted logical backup and isolated restore rehearsal](supabase/RECOVERY.md) for the shared project. No export, restore, rollback, migration or hosted change was performed. Keep mobile data local. Before requesting deployment, demonstrate recovery, agree on migration ownership with the website owner and rehearse on approved staging. Data API exposure and hosted acceptance require separate approval before mobile writes.
+### Phase 3B.5 · Local recovery rehearsal and repository · 23 December 2026
+
+**Production remains on hold.** Started at clean `4188ceb`, one commit ahead of the local tracking ref. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). No production connection, export, deployment, API change or hosted acceptance test today. The website and existing collections are unchanged.
+
+- **Host.** About 713 GiB free under home and 45 GiB in temporary storage. The 7.5 GiB machine reached full swap. No GnuPG recipient was available. Encrypted scratch space, protected swap, network isolation and a matching managed restore environment remain unverified. Temporary tools allowed small sequential tests.
+- **Local services.** [Synthetic rehearsal](supabase/README.md#reproduce-the-local-checks) passed on PostgreSQL 17.12 with GnuPG 2.4.4. Restored a populated social archive and checked author links and privacy. Separately restored encrypted Auth data on Supabase Auth 2.200.0 with a fresh signing key. User and identity links, confirmation, password hash and session and refresh-token counts matched. Both migrations applied against restored Auth. Original synthetic password login and user verification passed. Transactional reversal checks covered the first migration alone and both together, rejecting populated tables and unexpected dependencies. Hosted versions, project settings, migration history and website sessions remain untested.
+- **Repository.** [Character and dispatch operations](src/services/social.ts) passed through PostgREST 16.8 with two synthetic members. Private creation, separate publication, denied cross-account changes, current authors, chronological paging and hiding published posts with their author passed. No app wiring, uploads, imports or owner lookup. Before integration, provide a verified account-bound client and abort on scope changes. Listing all owned characters still needs a reviewed database operation.
+- **Automated and mock checks.** Node 24.14.0 passed 28 tests including six new repository tests. Expo lint and TypeScript passed. Expo Doctor passed 19/20 and requested SDK 58 patches for Expo, @expo/ui, expo-linking, expo-router and expo-splash-screen. Dependencies unchanged. No new browser, bundle, live service or physical device checks.
+
+**Next step.** Verify protected storage, key custody, isolation and recovery targets with Joy, then request approval for one [encrypted production capture and isolated rehearsal](supabase/RECOVERY.md). Confirm website sign-in on the isolated copy. After recovery acceptance, coordinate migration ownership and staging, refresh the hosted preview and request separate migration approval. Data API exposure and hosted two-account writes require their own approval.
 
 ### Later work
 

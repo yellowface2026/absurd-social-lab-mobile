@@ -1,6 +1,6 @@
 # Phase 3B deployment preflight
 
-**NO-GO · 20 December 2026.** [Phase 3B.3](../ROADMAP.md#phase-3b3--hosted-inspection--18-december-2026) resolved management access and verified the two-file hosted dry run. Phase 3B.4 confirmed Free plan status and found no usable hosted restore point. Follow the [recovery and rollback runbook](RECOVERY.md) before seeking deployment approval. The inspection below records the earlier baseline.
+**NO-GO · 23 December 2026.** The [local rehearsal](../ROADMAP.md#phase-3b5--local-recovery-rehearsal-and-repository--23-december-2026) passed with synthetic accounts. Both migration hashes still match. The [18 December hosted preview](../ROADMAP.md#phase-3b3--hosted-inspection--18-december-2026) is historical. The shared project still needs a verified [production recovery point](RECOVERY.md), website owner coordination, approved staging and a fresh preflight before deployment approval.
 
 ## Phase 3B.2 review · 17 December 2026
 

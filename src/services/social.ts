@@ -1,0 +1,205 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// Deliberately separate from LabData. No snapshot, portrait or import API.
+type Visibility = 'private' | 'community';
+const attributeKeys = [
+  'species', 'occupation', 'ability', 'weakness', 'alignment', 'mission', 'backstory',
+] as const;
+type Attributes = Partial<Record<typeof attributeKeys[number], string>> & { tags?: string[] };
+type CharacterFields = { display_name: string; introduction?: string | null; attributes?: Attributes | null };
+type DispatchFields = { content: string; mood?: string | null };
+type Metadata = { id: string; created_at: string; updated_at: string; visibility: Visibility };
+export type CloudCharacter = Metadata & Required<CharacterFields>;
+export type CloudDispatch = Metadata & Required<DispatchFields> & { character_id: string };
+export type FeedCursor = Pick<Metadata, 'created_at' | 'id'>;
+
+const characterColumns = 'id,display_name,introduction,attributes,visibility,created_at,updated_at';
+const dispatchColumns = 'id,character_id,content,mood,visibility,created_at,updated_at';
+
+function check(valid: unknown): asserts valid {
+  if (!valid) throw new Error('Invalid social data');
+}
+
+function uuid(value: unknown) {
+  check(typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value));
+  return value;
+}
+
+// Keep the original microseconds for keyset pagination. Never interpolate unchecked
+// text in PostgREST's raw or() expression.
+function timestamp(value: unknown) {
+  check(typeof value === 'string' &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
+    Number.isFinite(Date.parse(value)));
+  return value;
+}
+
+function visibility(value: unknown) {
+  check(value === 'private' || value === 'community');
+  return value;
+}
+
+function fields(value: unknown, allowed: readonly string[]): asserts value is Record<string, unknown> {
+  check(value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => allowed.includes(key)));
+}
+
+function text(value: unknown) {
+  check(typeof value === 'string');
+  return value;
+}
+
+function attributes(value: unknown): Attributes | null {
+  if (value === null) return null;
+  fields(value, [...attributeKeys, 'tags']);
+  const result: Attributes = {};
+  for (const key of attributeKeys) {
+    if (value[key] !== undefined) result[key] = text(value[key]);
+  }
+  if (value.tags !== undefined) {
+    check(Array.isArray(value.tags));
+    result.tags = value.tags.map(text);
+  }
+  return result;
+}
+
+function metadata(row: Record<string, unknown>): Metadata {
+  return {
+    id: uuid(row.id), visibility: visibility(row.visibility),
+    created_at: timestamp(row.created_at), updated_at: timestamp(row.updated_at),
+  };
+}
+
+function character(row: unknown): CloudCharacter {
+  fields(row, characterColumns.split(','));
+  return {
+    ...metadata(row), display_name: text(row.display_name), attributes: attributes(row.attributes),
+    introduction: row.introduction === null ? null : text(row.introduction),
+  };
+}
+
+function dispatch(row: unknown): CloudDispatch {
+  fields(row, dispatchColumns.split(','));
+  return {
+    ...metadata(row), character_id: uuid(row.character_id), content: text(row.content),
+    mood: row.mood === null ? null : text(row.mood),
+  };
+}
+
+function characterInput(value: Partial<CharacterFields>) {
+  fields(value, ['display_name', 'introduction', 'attributes']);
+  const result: Partial<CharacterFields> = {};
+  if (value.display_name !== undefined) result.display_name = text(value.display_name).trim();
+  if (value.introduction !== undefined) result.introduction = value.introduction === null ? null : text(value.introduction);
+  if (value.attributes !== undefined) result.attributes = attributes(value.attributes);
+  check(Object.keys(result).length);
+  return result;
+}
+
+function dispatchInput(value: Partial<DispatchFields>) {
+  fields(value, ['content', 'mood']);
+  const result: Partial<DispatchFields> = {};
+  if (value.content !== undefined) result.content = text(value.content);
+  if (value.mood !== undefined) result.mood = value.mood === null ? null : text(value.mood);
+  check(Object.keys(result).length);
+  return result;
+}
+
+type Query = PromiseLike<{ data: unknown; error: unknown }>;
+
+// Inject a client bound to one verified project and account. Abort the lifetime
+// on logout, expiry or identity change, including between the two feed requests.
+export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, lifetime: AbortSignal) {
+  const db = client.schema('asl_social');
+  function active() {
+    if (lifetime.aborted) throw new Error('Account changed');
+  }
+
+  async function rows<T>(query: Query, parse: (value: unknown) => T) {
+    active();
+    const response = await Promise.resolve(query).catch(() => null);
+    active();
+    // Database details can contain private values. Never forward raw errors.
+    if (!response || response.error || !Array.isArray(response.data)) {
+      throw new Error('Social request failed');
+    }
+    return response.data.map(parse);
+  }
+
+  async function one<T>(query: Query, parse: (value: unknown) => T) {
+    const result = await rows(query, parse);
+    active();
+    if (result.length !== 1) throw new Error('Record unavailable');
+    return result[0];
+  }
+
+  function updateCharacter(id: string, patch: Partial<CharacterFields> | { visibility: Visibility }) {
+    return one(db.from('characters').update(patch).eq('id', uuid(id))
+      .select(characterColumns).abortSignal(lifetime), character);
+  }
+
+  function updateDispatch(id: string, patch: Partial<DispatchFields> | { visibility: Visibility }) {
+    return one(db.from('dispatches').update(patch).eq('id', uuid(id))
+      .select(dispatchColumns).abortSignal(lifetime), dispatch);
+  }
+
+  return {
+    getCharacter(id: string) {
+      return one(db.from('characters').select(characterColumns).eq('id', uuid(id))
+        .abortSignal(lifetime), character);
+    },
+    createCharacter(input: CharacterFields) {
+      const body = characterInput(input);
+      check(body.display_name);
+      return one(db.from('characters').insert(body).select(characterColumns).abortSignal(lifetime), character);
+    },
+    editCharacter(id: string, input: Partial<CharacterFields>) {
+      return updateCharacter(id, characterInput(input));
+    },
+    setCharacterVisibility(id: string, value: Visibility) {
+      return updateCharacter(id, { visibility: visibility(value) });
+    },
+    getDispatch(id: string) {
+      return one(db.from('dispatches').select(dispatchColumns).eq('id', uuid(id))
+        .abortSignal(lifetime), dispatch);
+    },
+    createDispatch(characterId: string, input: DispatchFields) {
+      const body = dispatchInput(input);
+      check(body.content?.trim());
+      return one(db.from('dispatches').insert({ character_id: uuid(characterId), ...body })
+        .select(dispatchColumns).abortSignal(lifetime), dispatch);
+    },
+    editDispatch(id: string, input: Partial<DispatchFields>) {
+      return updateDispatch(id, dispatchInput(input));
+    },
+    setDispatchVisibility(id: string, value: Visibility) {
+      return updateDispatch(id, { visibility: visibility(value) });
+    },
+    async communityFeed(before?: FeedCursor, size = 20) {
+      check(Number.isInteger(size) && size >= 1 && size <= 30);
+      const query = db.from('dispatches').select(dispatchColumns).eq('visibility', 'community')
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(size + 1);
+      if (before) {
+        const date = timestamp(before.created_at);
+        query.or(`created_at.lt.${date},and(created_at.eq.${date},id.lt.${uuid(before.id)})`);
+      }
+      const page = await rows(query.abortSignal(lifetime), dispatch);
+      active();
+      // Advance over hidden parents too. A short or empty page can still have a cursor.
+      const last = page[size - 1];
+      const next = page.length > size ? { created_at: last.created_at, id: last.id } : null;
+      const posts = page.slice(0, size).filter(post => post.visibility === 'community');
+      const ids = [...new Set(posts.map(post => post.character_id))];
+      // The embedded composite join needs owner_id. Keep that column inaccessible.
+      const authors = ids.length ? await rows(db.from('characters').select(characterColumns)
+        .eq('visibility', 'community').in('id', ids).abortSignal(lifetime), character) : [];
+      active();
+      const byId = new Map(authors.map(author => [author.id, author]));
+      const items = posts.flatMap(post => {
+        const author = byId.get(post.character_id);
+        return author?.visibility === 'community' ? [{ dispatch: post, author }] : [];
+      });
+      return { items, next };
+    },
+  };
+}

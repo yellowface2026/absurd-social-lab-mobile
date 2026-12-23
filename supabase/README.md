@@ -31,6 +31,14 @@ From the repository root, use a non-root account with PostgreSQL 16 binaries on 
 bash supabase/tests/run-local.sh
 ```
 
+The runner also rehearses the [empty-table reversal](tests/rollback.sql) after each migration, refusing populated tables and unexpected dependencies. For the extended synthetic checks, use Node 24, Python 3, GnuPG, PostgreSQL 17 and PostgREST on PATH. Set `ASL_TEST_AUTH` to the absolute path of a verified Supabase Auth release binary with its matching `migrations/` alongside it.
+
+```sh
+ASL_TEST_GPG=1 ASL_TEST_REST=1 ASL_TEST_AUTH=/absolute/path/to/auth bash supabase/tests/run-local.sh
+```
+
+These options exercise a disposable GnuPG key, the [repository](../src/services/social.ts) over a private PostgREST socket and [password recovery verification](tests/auth_restore.py) on loopback with synthetic data. Auth needs the GPG option. No SMTP or project credentials are needed. Never supply real data. The runner discards the cluster and key on exit. Production recovery still requires the [separate runbook](RECOVERY.md).
+
 The runner creates a new temporary cluster accessible by a private Unix socket, with TCP disabled. It installs [synthetic roles and Auth helpers](tests/fixture.sql), applies each migration separately and runs [authorization checks](tests/authorization.sql) as the client roles. The test transaction rolls back. The runner then saves a populated logical backup, restores it into a second database, checks attribution and privacy, and removes its temporary cluster. Never run the fixtures or test SQL in the shared project.
 
 PostgreSQL 16.16 passed the following checks locally.

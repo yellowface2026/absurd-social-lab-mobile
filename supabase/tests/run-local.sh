@@ -6,17 +6,24 @@ umask 077
 unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGPASSWORD PGPASSFILE
 root=$(mktemp -d /tmp/asl-postgres.XXXXXXXX)
 export PGHOST="$root" PGUSER=asl_test_admin PGDATABASE=postgres PGPORT=5432
-trap 'if [[ -f "$root/data/postmaster.pid" ]]; then pg_ctl -D "$root/data" -m fast -w stop >/dev/null; fi; rm -rf -- "$root"' EXIT
+cleanup() {
+  if [[ -d "$root/gnupg" ]]; then gpgconf --homedir "$root/gnupg" --kill all || true; fi
+  if [[ -f "$root/data/postmaster.pid" ]]; then pg_ctl -D "$root/data" -m fast -w stop >/dev/null; fi
+  rm -rf -- "$root"
+}
+trap cleanup EXIT
 
 initdb -D "$root/data" -U "$PGUSER" --auth-local=trust --auth-host=reject \
   --locale=C.UTF-8 --encoding=UTF8 --no-sync >/dev/null
-pg_ctl -D "$root/data" -o "-h '' -k $root" -l "$root/server.log" -w start >/dev/null \
+pg_ctl -D "$root/data" -o "-h '' -k $root -B 16MB -N 12 -c jit=off -c log_min_error_statement=panic -c log_error_verbosity=terse" -l "$root/server.log" -w start >/dev/null \
   || { cat "$root/server.log"; exit 1; }
 
 psql=(psql -X -q -v ON_ERROR_STOP=1)
 "${psql[@]}" --single-transaction -f fixture.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261217002320_characters.sql
+"${psql[@]}" -v full=false -f rollback.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261217002321_dispatches.sql
+"${psql[@]}" -v full=true -f rollback.sql
 "${psql[@]}" -f authorization.sql
 
 # Exercise a logical restore with a populated parent/child pair and actual ACLs.
@@ -27,8 +34,20 @@ insert into asl_social.characters (display_name) values ('Restore') returning id
 insert into asl_social.dispatches (character_id, content) values (:'id', 'Retained');
 SQL
 pg_dump --format=custom --file="$root/snapshot"
+if [[ ${ASL_TEST_GPG:-0} == 1 ]]; then
+  # Throwaway key for this synthetic dump only. Never use for a real backup.
+  export GNUPGHOME="$root/gnupg"
+  mkdir -m 700 "$GNUPGHOME"
+  gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key \
+    'Fixture <fixture@invalid.test>' rsa2048 encr 1d
+  gpg --batch --quiet --encrypt --recipient fixture@invalid.test -o "$root/test.gpg" "$root/snapshot"
+  gpg --batch --quiet --decrypt -o "$root/decrypted" "$root/test.gpg"
+  cmp "$root/snapshot" "$root/decrypted"
+  mv "$root/decrypted" "$root/snapshot"
+  echo 'PASS: synthetic GnuPG round trip, identical archive bytes'
+fi
 createdb restored
-pg_restore --exit-on-error --dbname=restored "$root/snapshot"
+pg_restore --single-transaction --exit-on-error --dbname=restored "$root/snapshot"
 "${psql[@]}" -d restored <<'SQL'
 set role authenticated;
 set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
@@ -47,3 +66,16 @@ begin
 end $$;
 SQL
 echo 'PASS: logical backup and restore, author link and account isolation'
+
+if [[ ${ASL_TEST_REST:-0} == 1 ]]; then
+  "${psql[@]}" <<'SQL'
+create role gateway login noinherit;
+grant anon, authenticated to gateway;
+SQL
+  node repository.mjs
+fi
+
+if [[ -n ${ASL_TEST_AUTH:-} ]]; then
+  [[ ${ASL_TEST_GPG:-0} == 1 ]] || { echo 'Auth rehearsal requires ASL_TEST_GPG=1'; exit 1; }
+  python3 auth_restore.py
+fi
