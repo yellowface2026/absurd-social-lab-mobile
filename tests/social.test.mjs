@@ -6,7 +6,7 @@ import { createSocialRepository } from '../src/services/social.ts';
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const date = '2026-12-23T12:34:56.123456+00:00';
 const base = { created_at: date, updated_at: date, visibility: 'community' };
-const author = { ...base, id: id(1), display_name: 'Tea', introduction: null, attributes: null };
+const author = { ...base, id: id(1), display_name: 'Tea', introduction: null, attributes: null, portrait_path: null };
 const post = (n, parent = 1) => ({
   ...base, id: id(n), character_id: id(parent), content: 'Dispatch', mood: null,
 });
@@ -42,7 +42,7 @@ test('private creation uses explicit fields, no local IDs, account fields or pub
   ]);
   for (const call of calls) {
     assert.equal(call.schema, 'asl_social');
-    assert.doesNotMatch(call.params.get('select'), /owner|\*|email|portrait/);
+    assert.doesNotMatch(call.params.get('select'), /owner|\*|email/);
   }
   for (const extra of [{ owner_id: id(9) }, { visibility: 'community' }, { id: 'local' },
     { attributes: { email: 'private' } }, { photo: 'local.jpg' }, { attributes: { tags: [{}] } }]) {
@@ -227,4 +227,27 @@ test('profile pages older private dispatches without changing the owner or feed 
   assert.equal(last.next, null);
   assert.equal(calls[1].params.get('character_id'), 'eq.' + id(1));
   assert.equal(calls[1].params.get('visibility'), null);
+});
+
+test('fresh install and community feed restore only character-bound portrait references', async () => {
+  const photo = { ...author, portrait_path: author.id + '/' + id(7) + '.jpg' };
+  const { repo, calls } = fixture([author.id], [photo], [post(2)], [photo]);
+  assert.equal((await repo.myCharacters())[0].portrait_path, photo.portrait_path);
+  assert.match(calls[1].params.get('select'), /portrait_path/);
+  assert.equal((await repo.communityFeed()).items[0].author.portrait_path, photo.portrait_path);
+  for (const portrait_path of [id(8) + '/' + id(7) + '.jpg', 'https://fixture.invalid/photo', 'guest.jpg']) {
+    await assert.rejects(fixture([{...author,portrait_path}]).repo.getCharacter(author.id));
+    assert.throws(() => repo.editCharacter(author.id, {portrait_path}));
+  }
+});
+
+test('sharing compares the reviewed photo, withdrawing never requires a current photo', async () => {
+  const prior = author.id + '/' + id(7) + '.jpg';
+  const { repo, calls } = fixture([], [{...author,portrait_path:prior}], [{...author,visibility:'private'}]);
+  await assert.rejects(repo.setCharacterVisibility(author.id,'community'),/unavailable/);
+  assert.equal(calls[0].params.get('portrait_path'),'is.null');
+  await repo.setCharacterVisibility(author.id,'community',prior);
+  assert.equal(calls[1].params.get('portrait_path'),'eq.'+prior);
+  await repo.setCharacterVisibility(author.id,'private',prior);
+  assert.equal(calls[2].params.has('portrait_path'),false);
 });

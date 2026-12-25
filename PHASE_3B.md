@@ -55,6 +55,8 @@ Restrict INSERT columns too. Deny identity changes and reparenting even between 
 
 ### Portraits
 
+The [25 December candidate](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026--pending-approval) confines all object operations to a server function. Direct Storage access by clients is denied. The function checks the verified caller's ownership before reserving any path and uses member RLS to authorize each read. Guest and historical files are excluded. Deployment and hosted acceptance remain pending.
+
 Use a private bucket. Generate immutable object names such as `<character UUID>/<random UUID>.jpg` without email or account IDs. Storage INSERT must check the bucket, canonical path, authenticated ownership of that character and a server-issued upload reservation. Limit bytes, validate the actual image, strip metadata and reject overwrite or move. Bind the path only after verifying the object, uploader and character. Restrict pending reads to the owner. Allow readers to download only the current attached portrait of a visible character. Deny broad listing. Prefer authenticated reads so new blocks take effect immediately. Invalidate local caches when identity or visibility changes.
 
 Replace by uploading first, then switching the reference transactionally. Queue removal of the prior object only after commit. Capture paths before cascades and retry cleanup through the Storage API. Only authorized cleanup may delete detached objects. Never delete a still-referenced portrait.

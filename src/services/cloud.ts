@@ -17,7 +17,7 @@ export function characterFields(input: CharacterInput) {
 
 export function asPersona(row: CloudCharacter): Persona {
   return {
-    ...row.attributes, id: row.id, name: row.display_name, createdAt: row.created_at,
+    ...row.attributes, cloudPortrait: row.portrait_path ?? undefined, id: row.id, name: row.display_name, createdAt: row.created_at,
     visibility: row.visibility, description: row.introduction ?? '', tags: row.attributes?.tags ?? [],
     species: row.attributes?.species ?? '', currentForm: '', currentState: '', coreMood: '', catchphrase: '',
   };

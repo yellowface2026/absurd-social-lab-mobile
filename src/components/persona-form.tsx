@@ -86,7 +86,7 @@ export function PersonaForm({ character, onSaved, onCancel }: {
 
   return <>
     <View style={styles.row}>
-      <Portrait name={draft.name} photo={draft.photo} preview={preview} />
+      <Portrait cloudPortrait={character?.cloudPortrait} name={draft.name} photo={draft.photo} preview={preview} />
       {!cloud && <View style={[styles.controls, styles.grow]}>
         <Text accessibilityRole="button" disabled={busy} style={styles.link} onPress={pick}>
           {draft.photo || preview ? 'Replace photo' : 'Choose photo'}

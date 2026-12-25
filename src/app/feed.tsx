@@ -48,7 +48,7 @@ function CommunityFeed({ repo }: { repo: SocialRepository }) {
       ? <Paragraph>The lab is quiet. What have you observed?</Paragraph> : undefined}
     renderItem={({ item }) => <DispatchCard item={item.post} author={item.author} />}
     ListFooterComponent={loading ? <Paragraph>Loading dispatches…</Paragraph>
-      : status === 'failed' ? <Action onPress={more}>Could not load dispatches. Retry</Action>
+      : status === 'failed' ? <Action onPress={more}>Check your connection. Retry loading dispatches</Action>
         : next ? <Action onPress={more}>Load older dispatches</Action> : undefined}
   />;
 }

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-// Deliberately separate from LabData. No snapshot, portrait or import API.
+// Deliberately separate from LabData. No snapshot, portrait writes or import API.
 export type Visibility = 'private' | 'community';
 const attributeKeys = [
   'species', 'occupation', 'ability', 'weakness', 'alignment', 'mission', 'backstory',
@@ -9,11 +9,11 @@ type Attributes = Partial<Record<typeof attributeKeys[number], string>> & { tags
 type CharacterFields = { display_name: string; introduction?: string | null; attributes?: Attributes | null };
 type DispatchFields = { content: string; mood?: string | null };
 type Metadata = { id: string; created_at: string; updated_at: string; visibility: Visibility };
-export type CloudCharacter = Metadata & Required<CharacterFields>;
+export type CloudCharacter = Metadata & Required<CharacterFields> & { portrait_path: string | null };
 export type CloudDispatch = Metadata & Required<DispatchFields> & { character_id: string };
 export type FeedCursor = Pick<Metadata, 'created_at' | 'id'>;
 
-const characterColumns = 'id,display_name,introduction,attributes,visibility,created_at,updated_at';
+const characterColumns = 'id,display_name,introduction,attributes,portrait_path,visibility,created_at,updated_at';
 const dispatchColumns = 'id,character_id,content,mood,visibility,created_at,updated_at';
 
 function check(valid: unknown): asserts valid {
@@ -72,8 +72,13 @@ function metadata(row: Record<string, unknown>): Metadata {
 
 function character(row: unknown): CloudCharacter {
   fields(row, characterColumns.split(','));
+  const path = row.portrait_path;
+  if (path !== null) {
+    check(typeof path === 'string' && path.startsWith(uuid(row.id) + '/') && path.endsWith('.jpg'));
+    uuid(path.slice(37, -4));
+  }
   return {
-    ...metadata(row), display_name: text(row.display_name), attributes: attributes(row.attributes),
+    ...metadata(row), portrait_path: path, display_name: text(row.display_name), attributes: attributes(row.attributes),
     introduction: row.introduction === null ? null : text(row.introduction),
   };
 }
@@ -192,8 +197,12 @@ export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, l
     editCharacter(id: string, input: Partial<CharacterFields>) {
       return updateCharacter(id, characterInput(input));
     },
-    setCharacterVisibility(id: string, value: Visibility) {
-      return updateCharacter(id, { visibility: visibility(value) });
+    setCharacterVisibility(id: string, value: Visibility, expectedPortrait?: string) {
+      if (visibility(value) === 'private') return updateCharacter(id, { visibility: value });
+      // A stale device must not share a different photo added on another device.
+      const share = db.from('characters').update({ visibility: value }).eq('id', uuid(id));
+      const checked = expectedPortrait ? share.eq('portrait_path', expectedPortrait) : share.is('portrait_path', null);
+      return one(checked.select(characterColumns).abortSignal(lifetime), character);
     },
     getDispatch(id: string) {
       return one(db.from('dispatches').select(dispatchColumns).eq('id', uuid(id))

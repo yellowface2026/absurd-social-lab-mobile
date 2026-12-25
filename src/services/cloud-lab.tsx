@@ -5,10 +5,13 @@ import { useAuth } from '@/auth/provider';
 import { themes, type ThemeId } from '@/theme';
 import type { CharacterInput, Persona } from '@/types/models';
 import { asPersona, characterFields, cloudPreferences, saveDispatch } from './cloud';
+import { createPortraitService } from './cloud-portraits';
+import { readPreview } from './portrait-files';
 import { createSocialRepository, type SocialRepository, type Visibility } from './social';
 
 type Ready = {
   repo: SocialRepository;
+  portraits: ReturnType<typeof createPortraitService>;
   preferences: ReturnType<typeof cloudPreferences>;
   personas: Persona[];
   activeId: string;
@@ -27,12 +30,14 @@ export function useCloudLab() {
   useEffect(() => {
     const lifetime = new AbortController();
     async function restore() {
-      const repo = createSocialRepository(openMemberClient(), lifetime.signal);
+      const client = openMemberClient();
+      const repo = createSocialRepository(client, lifetime.signal);
+      const portraits = createPortraitService(client, lifetime.signal);
       const preferences = cloudPreferences(AsyncStorage, scope, themes);
       const prefs = await preferences.load();
       const personas = (await repo.myCharacters()).map(asPersona);
       if (!lifetime.signal.aborted) setState({
-        repo, preferences, personas, themeId: prefs.themeId,
+        repo, portraits, preferences, personas, themeId: prefs.themeId,
         activeId: personas.find(p => p.id === prefs.activeId)?.id ?? personas[0]?.id ?? '',
       });
     }
@@ -81,9 +86,16 @@ export function useCloudLab() {
     }),
     statuses: [],
     cloud: {
-      repo,
+      repo, readPortrait: state.portraits.read,
+      changePortrait: (character: Persona, preview: string | null) => write(async () => {
+        const file = preview ? await readPreview(preview) : null;
+        const cloudPortrait = await state.portraits.change(character, file);
+        replace({ ...character, cloudPortrait });
+      }),
       setCharacterVisibility: (id: string, value: Visibility) => write(async () => {
-        replace(asPersona(await repo.setCharacterVisibility(id, value)));
+        const current = personas.find(p => p.id === id);
+        if (!current) throw new Error('Choose a character');
+        replace(asPersona(await repo.setCharacterVisibility(id, value, current.cloudPortrait)));
       }),
       setPostVisibility: (id: string, value: Visibility) => write(() => repo.setDispatchVisibility(id, value)),
     },

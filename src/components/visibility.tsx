@@ -19,7 +19,7 @@ export function Visibility({ character, post, onChanged }: {
   const message = post
     ? shared ? hidden ? 'Hidden with this character' : 'Community' : 'Private'
     : shared ? 'Members can see this character. Making it private also hides its dispatches.'
-      : 'Private. Sharing reveals this profile and any previously published dispatches to members.';
+      : 'Private. Sharing reveals this profile, its photo and any previously published dispatches to members.';
   const label = shared ? post ? 'Make dispatch private' : 'Make character private'
     : post ? 'Publish to community' : 'Share character with community';
   return <>
@@ -39,6 +39,6 @@ export function Visibility({ character, post, onChanged }: {
         setBusy(false);
       }
     }}>{busy ? 'Saving…' : label}</Action>}
-    {failed && <Text accessibilityRole="alert" style={styles.text}>Could not confirm visibility. Check your connection and retry.</Text>}
+    {failed && <Text accessibilityRole="alert" style={styles.text}>Could not confirm visibility. Check your connection and reopen the app to review the latest changes.</Text>}
   </>;
 }

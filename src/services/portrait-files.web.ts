@@ -21,3 +21,8 @@ export async function deletePortrait(scope: string, name: string) {
   const cache = await caches.open(bucket);
   await cache.delete(path(scope, name));
 }
+
+export async function readPreview(uri: string) {
+  if (!uri.startsWith('blob:') && !uri.startsWith('data:image/jpeg;')) throw new Error('Invalid preview');
+  return (await fetch(uri)).arrayBuffer();
+}

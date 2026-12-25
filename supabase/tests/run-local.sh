@@ -25,7 +25,9 @@ psql=(psql -X -q -v ON_ERROR_STOP=1)
 "${psql[@]}" --single-transaction -f ../migrations/20261217002321_dispatches.sql
 "${psql[@]}" -v full=true -f rollback.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261223222000_my_character_ids.sql
+"${psql[@]}" --single-transaction -f ../migrations/20261225170000_portraits.sql
 "${psql[@]}" -f authorization.sql
+"${psql[@]}" -f portraits.sql
 
 # Exercise a logical restore with a populated parent/child pair and actual ACLs.
 "${psql[@]}" <<'SQL'
@@ -33,6 +35,11 @@ set role authenticated;
 set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
 insert into asl_social.characters (display_name) values ('Restore') returning id \gset
 insert into asl_social.dispatches (character_id, content) values (:'id', 'Retained');
+reset role;
+set role service_role;
+select asl_social.reserve_portrait(:'id') as portrait \gset
+insert into storage.objects values ('asl-portraits',:'portrait','{"mimetype":"image/jpeg","size":99}');
+select asl_social.change_portrait(:'id',null,'private',:'portrait');
 SQL
 pg_dump --format=custom --file="$root/snapshot"
 if [[ ${ASL_TEST_GPG:-0} == 1 ]]; then
@@ -56,7 +63,7 @@ do $$
 begin
   if asl_social.my_character_ids() is distinct from array(select id from asl_social.characters)
      or (select count(*) from asl_social.characters c join asl_social.dispatches d
-      on d.character_id = c.id where c.display_name = 'Restore' and d.content = 'Retained') <> 1
+      on d.character_id = c.id where c.portrait_path like c.id::text || '/%jpg' and c.display_name = 'Restore' and d.content = 'Retained') <> 1
     then raise exception 'Missing restored author or dispatch'; end if;
 end $$;
 set request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","is_anonymous":false}';

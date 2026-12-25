@@ -9,7 +9,7 @@ export function DispatchCard({ item, author }: { item: Status; author?: Persona 
   const { styles } = useLabTheme();
   return <View style={styles.card}>
     <View style={styles.row}>
-      {author && <Portrait photo={author.photo} name={author.name} />}
+      {author && <Portrait cloudPortrait={author.cloudPortrait} photo={author.photo} name={author.name} />}
       <View style={styles.grow}>
         {author && <Text style={styles.accent}>{author.name}</Text>}
         <Text style={styles.meta}>{new Date(item.createdAt).toLocaleString()}</Text>

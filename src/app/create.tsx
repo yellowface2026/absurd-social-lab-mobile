@@ -38,7 +38,7 @@ export default function Create() {
         router.dismissTo(result === 'private' ? '/personas' : '/feed');
       }
     } catch {
-      setError('Could not confirm the save. Check Characters before retrying.');
+      setError('Could not confirm the save. Check your connection and Characters before retrying.');
     } finally {
       setBusy(false);
     }

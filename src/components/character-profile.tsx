@@ -18,7 +18,7 @@ export function CharacterProfile({ character, onEdit }: { character: Persona; on
   ].filter(([, value]) => value);
 
   return <>
-    <Portrait photo={character.photo} name={character.name} large />
+    <Portrait cloudPortrait={character.cloudPortrait} photo={character.photo} name={character.name} large />
     <View style={styles.identity}>
       <Text style={styles.meta}>{character.estimatedDate ? 'First known on' : 'Created'} {new Date(character.createdAt).toLocaleDateString()}</Text>
       <Text accessibilityRole="header" style={styles.title}>{character.name}</Text>

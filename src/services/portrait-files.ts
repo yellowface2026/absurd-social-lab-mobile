@@ -18,3 +18,7 @@ export async function deletePortrait(scope: string, name: string) {
   const file = new File(directory(scope), name);
   if (file.exists) file.delete();
 }
+
+export async function readPreview(uri: string) {
+  return new File(uri).arrayBuffer();
+}

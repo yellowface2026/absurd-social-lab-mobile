@@ -60,3 +60,25 @@ npx supabase@3.6.0 db push --remote=oqmigiosrpxesyonafgv --skip-vault --dry-run
 6. On failure stop the rollout and follow [recovery](RECOVERY.md). Connect the app only after hosted authorization passes. Then test fresh login, new private characters, publication, feed order, account switching and unchanged guest data. Report live, simulated, bundle and device results separately.
 
 The composite author join requires the protected owner column in PostgREST. The [repository](../src/services/social.ts) uses two reads with explicit projections, first a page of dispatches then a batch of distinct authors. Keep community filters on both and omit unavailable authors. Never grant access to owner IDs to simplify a query.
+
+## Portrait rollout · 25 December 2026 · pending approval
+
+The read-only migration history matched the three deployed versions. The mobile Auth endpoint reported signup disabled, email enabled and confirmation required. The database had one confirmed member, existing social data, zero buckets and zero object policies. **Do not rerun the empty-project procedure.** No write, bucket creation, function deployment, import or test account creation was approved by this inspection. The dry run listed only [20261225170000_portraits.sql](migrations/20261225170000_portraits.sql) with SHA-256 `51e4be7261a3248d9183275604e4e7e8e6b9d7459bff93974b1cb363eebb9e86`.
+
+### Access review
+
+| Request | Enforcement |
+| --- | --- |
+| Direct Storage access | Private bucket `asl-portraits`. A restrictive policy on `storage.objects` rejects direct access by `anon` and `authenticated` even alongside a broad permissive policy. No client list, read, sign, insert, overwrite, move or delete policy. |
+| Profile and feed | [The Edge Function](functions/portrait/handler.ts) verifies the user through mobile Auth, then queries the character using the member token and normal RLS. Only a matching current path is readable. The function returns uncached bytes. No public or signed URL. |
+| Upload or removal | The member's zero-argument owner lookup must include the character. The function checks the expected photo and audience. It decodes a bounded JPEG and re-encodes pixels without metadata. Server-only operations use the default managed secret key. Keep it entirely out of the app, local environment and logs. |
+| Attachment | Only the service can reserve an immutable character UUID and random UUID path. The function uploads without overwrite. SQL compares the current reference and visibility and checks object metadata. The transaction consumes a valid reservation and queues the old path. Client grants on characters remain unchanged. |
+| Cleanup | A dedicated non-login trigger role can manage only the private queue. Cascades also enqueue detached paths. On successful writes the function removes up to ten retired objects via the Storage API and acknowledges successful calls. Interrupted reservations expire in 15 minutes. A later successful change is needed for retry. |
+
+### Deployment and acceptance
+
+1. Obtain explicit deployment approval. Confirm the independent project and hash, the three prior versions, unchanged policy state and the single pending file with the pinned dry run above. Check that the bucket and function names are unused. Check RLS on Storage, service role access to object metadata and availability of default [Edge Function environment keys](https://supabase.com/docs/guides/functions/secrets). Never print values.
+2. Apply only the reviewed fourth migration using the pinned push command above. Verify the four versions, restrictive policy, queue role, service-only RPC grants and unchanged member grants. Keep `asl_private` unexposed. Create a **private** bucket named `asl-portraits` in mobile Storage with 2,097,152 maximum bytes and only `image/jpeg`. Use the dashboard or [Storage API](https://supabase.com/docs/reference/javascript/storage-createbucket). Never write Storage metadata directly.
+3. Deploy only `portrait` with `npx supabase@3.6.0 functions deploy portrait --remote=oqmigiosrpxesyonafgv --use-api`. Keep JWT verification enabled. Verify the function, bucket settings and denial of anonymous reads. No Auth or exposed-schema changes.
+4. Obtain separate test-write approval. Use two authorized, dedicated, confirmed mobile accounts. Run the existing suite and `python3 supabase/tests/hosted_portraits.py --approved oqmigiosrpxesyonafgv` in a private terminal with Python 3 and Pillow. The portrait suite generates synthetic pictures and temporarily shares test posts in both directions. Check cross-account denials, withdrawal, removal, cleanup, and absence of leftover test objects. Respect the script's exact marker checks. Never delete existing members or unrelated objects.
+5. After both pass, enable `cloudPortraitsEnabled` in `src/services/cloud-portraits.ts`, rebuild, and repeat the two-device and Samsung checklist in [ROADMAP.md](../ROADMAP.md). On failure leave uploads disabled. Preserve all references and queue entries, review under incident approval and fix forward. Never make the bucket public to recover access.

@@ -26,3 +26,12 @@ grant usage on schema auth to authenticated, anon;
 -- Simulate broad project defaults. The migrations must narrow these grants.
 alter default privileges grant all on tables to authenticated, anon;
 alter default privileges grant execute on functions to authenticated, anon;
+
+-- Metadata only. Stand in for Storage, including a broad unrelated policy.
+create role service_role nologin bypassrls;
+create schema storage;
+create table storage.objects (bucket_id text, name text, metadata jsonb);
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon, authenticated, service_role;
+grant select, insert, update, delete on storage.objects to service_role;
+create policy fixture_allow on storage.objects for all to anon, authenticated using (true);

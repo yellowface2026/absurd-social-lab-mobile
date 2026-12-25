@@ -1,0 +1,6 @@
+{
+  "nodeModulesDir": "none",
+  "lock": false,
+  "imports": { "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.1", "jpeg-js": "npm:jpeg-js@0.4.4" },
+  "fmt": { "singleQuote": true, "lineWidth": 110 }
+}

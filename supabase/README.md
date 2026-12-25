@@ -4,6 +4,10 @@ Only `absurd-social-lab-mobile` (`oqmigiosrpxesyonafgv`, eu-west-1) is in scope.
 
 The two Phase 3B.7 migrations and the Phase 4 owner lookup are deployed and verified. Only `asl_social` was added to the Data API. Public signup is disabled. See [current settings and acceptance results](PREFLIGHT.md#applied-state).
 
+The [fourth migration and portrait function](PREFLIGHT.md#portrait-rollout--25-december-2026--pending-approval) are local candidates only. Keep the existing three-migration deployment until approval. The disposable runner includes a synthetic Storage metadata table and rehearses restoration of the portrait reference. It does not back up image bytes.
+
+Run the server-only checks from `supabase/functions/portrait` with Deno 2 using `deno lint`, `deno check index.ts` and `deno test`. The two-user test intercepts the SDK requests and exercises real JPEG decoding without network permission. Expo lint and TypeScript cover the app separately.
+
 ## Database contract
 
 Apply these versioned migrations in order, each in a transaction.
