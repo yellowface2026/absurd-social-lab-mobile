@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Persona } from '../types/models';
 
-// Enable upload controls only after the two-member hosted acceptance run.
-export const cloudPortraitsEnabled = false;
+// The mobile deployment passed two-member hosted acceptance on 25 December 2026.
+export const cloudPortraitsEnabled = true;
 const limit = 2 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 

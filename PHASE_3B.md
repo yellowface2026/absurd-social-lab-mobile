@@ -4,7 +4,7 @@ Use only the independent mobile project `absurd-social-lab-mobile` (`oqmigiosrpx
 
 ## Closed beta
 
-[Phase 3B.5](ROADMAP.md#phase-3b5--local-recovery-rehearsal-and-repository--23-december-2026) prepared the cloud repository and verified it on a disposable database. [Preflight](supabase/PREFLIGHT.md) covers the new empty mobile target. Require explicit permission before deployment, API changes and temporary hosted test writes. Phase 3B.7 passed two-account hosted authorization. The signed-in app now uses the mobile database. Guest data remains local. Use login, private character creation, explicit community publication and a chronological feed in the existing screens. Avoid paid services, media uploads, sync and bulk import.
+[Phase 3B.5](ROADMAP.md#phase-3b5--local-recovery-rehearsal-and-repository--23-december-2026) prepared the cloud repository and verified it on a disposable database. [Preflight](supabase/PREFLIGHT.md) records the independent mobile deployments. Require explicit permission before deployment, API changes and temporary hosted test writes. Phase 3B.7 passed two-account hosted authorization. The signed-in app now uses the mobile database. Guest data remains local. Use login, private character creation, explicit community publication and a chronological feed in the existing screens. Limit media uploads to explicitly selected character portraits. Avoid paid services and bulk import.
 
 ## What people share
 
@@ -55,7 +55,7 @@ Restrict INSERT columns too. Deny identity changes and reparenting even between 
 
 ### Portraits
 
-The [25 December candidate](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026--pending-approval) confines all object operations to a server function. Direct Storage access by clients is denied. The function checks the verified caller's ownership before reserving any path and uses member RLS to authorize each read. Guest and historical files are excluded. Deployment and hosted acceptance remain pending.
+The [25 December deployment](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026) confines all object operations to a server function. Direct Storage access by clients is denied. The function checks the verified caller's ownership before reserving any path and uses member RLS to authorize each read. Guest and historical files are excluded. Two-member hosted acceptance passed. Physical device acceptance remains open.
 
 Use a private bucket. Generate immutable object names such as `<character UUID>/<random UUID>.jpg` without email or account IDs. Storage INSERT must check the bucket, canonical path, authenticated ownership of that character and a server-issued upload reservation. Limit bytes, validate the actual image, strip metadata and reject overwrite or move. Bind the path only after verifying the object, uploader and character. Restrict pending reads to the owner. Allow readers to download only the current attached portrait of a visible character. Deny broad listing. Prefer authenticated reads so new blocks take effect immediately. Invalidate local caches when identity or visibility changes.
 

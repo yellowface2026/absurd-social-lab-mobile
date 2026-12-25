@@ -6,7 +6,7 @@ import sys
 import warnings
 from urllib.error import HTTPError
 from urllib.request import Request
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from hosted import ORIGIN, PROJECT, Stop, Suite, check
 
@@ -48,7 +48,8 @@ class PortraitSuite(Suite):
         result = json.loads(payload)
         path = result["path"]
         if action == "upload":
-            check(path == cid + "/" + str(UUID(path[37:-4])) + ".jpg" and path != prior,
+            check(path == cid + "/" + str(UUID(path[37:-4])) + ".jpg" and path != prior
+                  and all(uid not in path for uid in self.users.values()),
                   "Expected a new character-scoped filename")
         else:
             check(path is None, "Removal unconfirmed")
@@ -71,6 +72,8 @@ class PortraitSuite(Suite):
             first = self.portrait(owner, "read", cid, path)
             self.portrait(None, "read", cid, path, expected=(401, 403))
             self.portrait(reader, "read", cid, path, expected=(404,))
+            check(not self.rows(reader, "characters", id=cid), "Private photo reference visible")
+            print(f"PASS {owner} private portrait and anonymous denial", flush=True)
             self.rows(owner, "characters", "PATCH", {"visibility": "community"}, id=cid)
             self.rows(owner, "dispatches", "PATCH", {"visibility": "community"}, id=self.posts[owner])
             check(cid in self.owned_ids(owner) and cid not in self.owned_ids(reader), "Wrong owner")
@@ -79,7 +82,15 @@ class PortraitSuite(Suite):
             check(self.portrait(reader, "read", cid, path) == first, "Shared JPEG mismatch")
             self.portrait(reader, "upload", cid, path, "community", image, (403,))
             self.portrait(reader, "remove", cid, path, "community", expected=(403,))
+            self.portrait(owner, "upload", cid, path, "private", image, (409,))
             for who in (owner, reader):
+                status, _ = self.request(who, "POST", "/rest/v1/rpc/reserve_portrait",
+                                         {"target_id": cid}, {"Content-Profile": "asl_social"})
+                check(status in (403, 404), "Member reserved an object directly")
+                for method, name in (("POST", f"{cid}/{uuid4()}.jpg"), ("PUT", path)):
+                    status, _, _ = self.binary(who, "/storage/v1/object/asl-portraits/" + name,
+                                               {"Content-Type": "image/jpeg"}, sample("blue"), method)
+                    check(status in (400, 401, 403, 404), "Direct Storage write not denied")
                 status, _, _ = self.binary(who, "/storage/v1/object/authenticated/asl-portraits/" + path,
                                            method="GET")
                 check(status in (400, 401, 403, 404), "Direct download not denied")
@@ -91,13 +102,17 @@ class PortraitSuite(Suite):
                                           {"prefixes": [path]})
             check(status in (400, 401, 403, 404) or (status == 200 and result == []), "Foreign deletion")
             check(self.portrait(owner, "read", cid, path) == first, "Denied operation changed portrait")
+            print(f"PASS {owner} shared read, blocked foreign edits and direct Storage access", flush=True)
             replacement = self.portrait(owner, "upload", cid, path, "community", sample("green"))
             self.portrait(reader, "read", cid, path, expected=(404,))
+            self.portrait(owner, "remove", cid, path, "community", expected=(409,))
             check(self.portrait(reader, "read", cid, replacement) != first, "Stale image")
             self.rows(owner, "characters", "PATCH", {"visibility": "private"}, id=cid)
             self.portrait(reader, "read", cid, replacement, expected=(404,))
             self.portrait(owner, "remove", cid, replacement)
             self.portrait(owner, "read", cid, replacement, expected=(404,))
+            row, = self.rows(owner, "characters", id=cid)
+            check(row["portrait_path"] is None, "Removal left a reference")
             self.remove_pair(owner)
             check(self.owned_ids(owner) == original[owner], "Cleanup incomplete")
             print(f"PASS owner {owner}, private and shared reads, denial, replacement, withdrawal and removal")

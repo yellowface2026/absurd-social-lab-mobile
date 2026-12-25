@@ -10,16 +10,16 @@ Absurd Social Lab is the internal project name. The provisional display name liv
 
 The mobile beta has its own Supabase project, **absurd-social-lab-mobile** (`oqmigiosrpxesyonafgv`, eu-west-1). Only that project supplies mobile Auth and the community database. Leave the website and its production project untouched. No exports, website account migration, account matching, session transfer, automatic portrait uploads or reassignment of local data. A person using the same email still needs a fresh mobile account. Previous installations and bundles can retain the old URL. Use a fresh mobile bundle before testing.
 
-Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and the isolated PostgreSQL 17.12, PostgREST and synthetic Auth rehearsals. Expo Doctor reported five SDK 58 patch gaps (19/20). [Mobile preflight](supabase/PREFLIGHT.md) records independent target verification, migration checks and the approval boundary. See [Phase 3B.7 and Phase 4](#phase-3b7-and-phase-4) for current hosted and app results.
+Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and the isolated PostgreSQL 17.12, PostgREST and synthetic Auth rehearsals. Expo Doctor reported five SDK 58 patch gaps (19/20). [Mobile preflight](supabase/PREFLIGHT.md) records independent target verification, migration checks and the approval boundary. See [Phase 3B.7 and Phase 4](#phase-3b7-and-phase-4) for the initial deployment and [25 December](#android-closed-beta--25-december-2026) for the latest results.
 
 ## Android closed beta · 25 December 2026
 
-**The closed beta is targeted for 30 December.** Checkpoint `6ccf28d` preserves the previously staged mobile login, server-owned character list, privacy controls and feed. The text beta can enter Samsung acceptance. Distribution and physical acceptance remain open. Cloud photos are implemented locally and disabled in the shipping configuration until the hosted checks pass. No changes were made to hosted data, Auth, Storage, functions or API settings today.
+**The closed beta is targeted for 30 December.** Checkpoint `6ccf28d` preserves the previously staged mobile login, server-owned character list, privacy controls and feed. The mobile portrait deployment passed two-account hosted verification after checkpoint `aa7f928`. Photo controls are enabled in the updated app. Distribution and physical acceptance remain open.
 
 ### What changed
 
-- Saved characters have a separate photo flow in the candidate. Pick a gallery image, preview it, check who can see it, then tap **Upload this photo**. Replace and remove have explicit actions. The existing 1024-pixel JPEG compression stays in place. Guest and historical files are untouched. No local import.
-- The [portrait rollout](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026--pending-approval) uses one private bucket and a verified server function. Profiles and feed authors use the current photo. A stale device cannot share a newly changed photo through the updated app. The server checks audience and the prior photo on replacement. Visibility changes take effect on new reads. Already displayed material may remain on screen until refresh.
+- Saved characters have a separate photo flow. Pick a gallery image, preview it, check who can see it, then tap **Upload this photo**. Replace and remove have explicit actions. The existing 1024-pixel JPEG compression stays in place. Guest and historical files are untouched. No local import.
+- The [portrait rollout](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026) uses one private bucket and a verified server function. Profiles and feed authors use the current photo. A stale device cannot share a newly changed photo through the updated app. The server checks audience and the prior photo on replacement. Visibility changes take effect on new reads. Already displayed material may remain on screen until refresh.
 - Improved connection and retry guidance. Applied the five SDK 58 patch updates recommended by Expo Doctor with `npx expo install --fix`. Expo is now 58.1.5. No new mobile library.
 
 ### Evidence from 25 December
@@ -30,8 +30,10 @@ Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and 
 | Local database | Disposable PostgreSQL 17.12 and PostgREST 16.8 passed. A fresh client recovered its own private and shared characters while excluding another member's shared character. SQL tested restrictive access even with a permissive fixture policy, bad MIME and size, expired reservations, replacement, stale writes, withdrawal, removal, cascade and restoring a portrait reference. Storage metadata was synthetic. |
 | Function | Deno lint, type checking and the two-member simulated test passed. The test used the real JPEG codec, intercepted SDK requests, checked metadata stripping and rejected invalid files and unauthorized access. It exercised an uncertain commit response. |
 | Browser simulation | A temporary isolated web build enabled photo controls with mocked Auth, database and photo requests. Login, preview cancellation, upload, profile and feed images, a fresh browser context with empty preferences, refresh failure and retry, replacement, reload, removal and logout passed. |
-| Live mobile service | Read-only checks matched all three deployed versions and the owner lookup signature. Public signup disabled, email login enabled, confirmation required. One confirmed account. Dry run listed only the fourth migration. No live login or two-account portrait test today. |
-| Android | Single-worker production Hermes export passed. Bundle checks found the independent mobile URL and publishable value and excluded the prior backend reference and server code. Local Expo Go Android manifest returned 200 for SDK 58. No signed APK or AAB was built. |
+| Live mobile service | Four migrations matched. The private JPEG bucket and JWT-verified function are live. Two confirmed disposable members passed the social and portrait suites in both directions. Fresh sign-ins restored the current photo. Private and anonymous reads, direct Storage access, cross-account edits and stale writes were denied. Replacement removed the old object and removal cleared both reference and file. Public signup stayed disabled. |
+| Live web app | The exported app used two browser sessions against the mobile service. Cancel sent no upload. A synthetic gallery image was compressed to a 1024-pixel JPEG and restored on reload. B could see A's shared dispatch and portrait but could not select A's character. Refresh showed the replacement and then hid the withdrawn post. Removal persisted on reload. Both accounts logged out. The feed query was restricted to the test author. |
+| Cleanup | Only the two temporary accounts and their test records were removed. The original account, session, character and dispatch counts matched preflight. Zero portrait files, references or cleanup entries remained. No personal files were used. |
+| Android | Single-worker production Hermes export passed. Bundle checks found the explicit upload action, independent mobile URL and publishable value and excluded the prior backend reference and server code. Local Expo Go Android manifest returned 200 for SDK 58. No signed APK or AAB was built. |
 | Physical devices | **Awaiting owner confirmation.** No new Samsung or iOS result. Fresh browser and repository clients do not establish physical cross-device recovery. |
 
 ### Samsung acceptance
@@ -43,12 +45,12 @@ On trusted Wi-Fi, start `npx expo start --go --clear --max-workers 1` from the m
 - [ ] Sign into A on a second installation with no saved preferences. Confirm both private and shared characters are editable. Device selections and themes can differ.
 - [ ] With the app loaded, disable Wi-Fi and mobile data, refresh Feed and verify the connection message. Reconnect and retry. Log out and try Back. Check guest records are unchanged.
 - [ ] Use approved account B to confirm that A's characters cannot be selected, only the published pair appears in Feed, and hiding A's character removes the post on refresh. Publish from B and check newest-first order from A.
-- [ ] After hosted portrait acceptance and a fresh enabled bundle, test preview and cancel, upload, replacement, removal, private visibility, community feed visibility, withdrawal and second-device recovery. Verify denial of gallery access leaves the old portrait intact.
+- [ ] With the updated bundle, test preview and cancel, upload, replacement, removal, private visibility, community feed visibility, withdrawal and second-device recovery. Verify denial of gallery access leaves the old portrait intact.
 
 ### Recommended for 26 December
 
 1. Complete Samsung acceptance with the confirmed mobile account. Arrange a second approved tester and second installation. Prioritize session loss, wrong-account access, missing authors or duplicate posts.
-2. With separate approval for deployment and test writes, follow [the portrait preflight](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026--pending-approval). Check object cleanup and access with two dedicated members. Only then enable the controls and repeat Android checks. Keep initials if Storage is delayed.
+2. Verify gallery access, orientation, cancel, explicit upload, replacement, removal, Feed refresh and error recovery in Expo Go. Confirm photo restoration on an independent installation. Check existing guest photos and data remain unchanged.
 3. Confirm the closed distribution route, build identity and free build availability. Prepare a signed internal Android build for installation and upgrade checks before 30 December. Keep public enrollment disabled. Expo Go does not verify installed-app links or signing.
 
 ## Phase 3B.7 and Phase 4
@@ -72,9 +74,9 @@ On trusted Wi-Fi, start `npx expo start --go --clear --max-workers 1` from the m
 
 **Owner recovery.** The separately approved third migration deployed the no-argument `asl_social.my_character_ids()` lookup. The server supplies only the caller's IDs, including shared characters. A fresh installation fetches those profiles under RLS. Only theme and selection are device preferences. See [the hosted checks](supabase/PREFLIGHT.md#applied-state).
 
-**25 December review.** All three migration hashes and remote versions matched. Public signup was still disabled. The disposable PostgreSQL 17 and PostgREST two-member test restored private and shared characters on a fresh client and excluded the second member's shared character. Node 24 passed 36 tests, lint and TypeScript passed and Expo Doctor flagged the same five patch updates. Physical cross-device recovery remains open.
+**25 December pre-deployment review.** All three original migration hashes and remote versions matched. Public signup was still disabled. The disposable PostgreSQL 17 and PostgREST two-member test restored private and shared characters on a fresh client and excluded the second member's shared character. Node 24 passed 36 tests, lint and TypeScript passed and Expo Doctor flagged the same five patch updates. Physical cross-device recovery remains open.
 
-**Limits.** No media uploads, automatic imports, offline cloud queue, realtime subscription or public enrollment. Feed changes appear on refresh. Existing guest and account snapshots are untouched. Expo Doctor flagged five SDK 58 patch updates. The app code requires a new bundle on each test device.
+**Limits on 23 December.** No media uploads, automatic imports, offline cloud queue, realtime subscription or public enrollment. Feed changes appear on refresh. Existing guest and account snapshots are untouched. Expo Doctor flagged five SDK 58 patch updates. The app code requires a new bundle on each test device.
 
 ## Phase 3A · Accounts and authentication
 
