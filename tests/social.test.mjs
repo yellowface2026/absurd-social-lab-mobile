@@ -251,3 +251,74 @@ test('sharing compares the reviewed photo, withdrawing never requires a current 
   await repo.setCharacterVisibility(author.id,'private',prior);
   assert.equal(calls[2].params.has('portrait_path'),false);
 });
+
+const counts = { dispatch_id: id(2), likes: 1, replies: 0, liked: true, can_interact: true };
+const answer = { id: id(3), dispatch_id: id(2), character_id: id(1), content: 'Hello', created_at: date };
+
+test('like requests use desired state, refresh waits for writes and only public actor IDs are supplied', async () => {
+  const { repo, calls } = fixture([counts], [counts], [{ ...counts, liked: false, likes: 0 }]);
+  const like = repo.setLike(id(2), id(1), true);
+  const refresh = repo.dispatchCounts([id(2)], id(1));
+  await assert.rejects(repo.setLike(id(2), id(1), true), /progress/);
+  assert.deepEqual(await refresh, [await like]);
+  assert.equal((await repo.setLike(id(2), id(1), false)).likes, 0);
+  assert.deepEqual(calls.map(c => c.body), [
+    { target: id(2), actor: id(1), wanted: true }, { targets: [id(2)], actor: id(1) },
+    { target: id(2), actor: id(1), wanted: false },
+  ]);
+  assert.equal(calls[0].pathname, '/rest/v1/rpc/set_dispatch_like');
+  assert.equal(calls[1].pathname, '/rest/v1/rpc/dispatch_counts');
+});
+
+test('counts reject unexpected posts, invalid responses, oversized pages and stale accounts', async () => {
+  for (const bad of [{ dispatch_id: id(5) }, { likes: -1 }, { replies: 0.1 }, { owner_id: id(4) },
+    { can_interact: false }, { liked: 'no' }]) {
+    const { repo } = fixture([{ ...counts, ...bad }]);
+    await assert.rejects(repo.dispatchCounts([id(2)], id(1)), /Invalid social data/);
+  }
+  const { repo, calls } = fixture(lifetime => {
+    lifetime.abort();
+    return Response.json([counts]);
+  });
+  assert.deepEqual(await repo.dispatchCounts([]), []);
+  await assert.rejects(repo.dispatchCounts(Array(31).fill(id(1))));
+  await assert.rejects(repo.setLike(id(2), id(1), true), /Account changed/);
+  assert.equal(calls.length, 1);
+});
+
+test('reply creation trims content and deletion requires an exact returned ID', async () => {
+  const { repo, calls } = fixture([answer], [], [{ id: id(3) }]);
+  for (const content of ['  ', 'a'.repeat(501)]) await assert.rejects(repo.addReply(id(2), id(1), content));
+  assert.deepEqual(await repo.addReply(id(2), id(1), ' Hello '), answer);
+  assert.deepEqual(calls[0].body, { dispatch_id: id(2), character_id: id(1), content: 'Hello' });
+  await assert.rejects(repo.deleteReply(id(2), id(3)), /unavailable/);
+  await repo.deleteReply(id(2), id(3));
+  assert.equal(calls[2].params.get('id'), 'eq.' + id(3));
+  assert.equal(calls[2].params.get('dispatch_id'), 'eq.' + id(2));
+});
+
+test('reply cursor keeps equal timestamps, current portraits and public authors only', async () => {
+  const visible = { ...answer, author: { ...author, portrait_path: id(1) + '/' + id(4) + '.jpg' } };
+  const last = { ...visible, id: id(4) };
+  const { repo, calls } = fixture([visible, last], [last]);
+  const page = await repo.replies(id(2), undefined, 1);
+  assert.deepEqual(page.items, [visible]);
+  assert.deepEqual((await repo.replies(id(2), page.next, 1)).items, [last]);
+  assert.equal(calls[0].params.get('order'), 'created_at.asc,id.asc');
+  assert.equal(calls[0].params.get('author.visibility'), 'eq.community');
+  assert.equal(calls[1].params.get('or'), '(created_at.gt.' + date + ',and(created_at.eq.' + date + ',id.gt.' + id(3) + '))');
+  for (const bad of [{ author: { ...author, visibility: 'private' } }, { character_id: id(7) },
+    { dispatch_id: id(9) }, { owner_id: id(5) }]) {
+    await assert.rejects(fixture([{ ...visible, ...bad }]).repo.replies(id(2)));
+  }
+  await assert.rejects(repo.replies(id(2), { ...page.next, id: 'bad' }));
+  assert.equal(calls.length, 2);
+});
+
+test('uncertain network failures do not retry reply writes or forward server details', async () => {
+  const { repo, calls } = fixture(() => { throw new Error('sensitive'); },
+    () => Response.json({ message: 'sensitive' }, { status: 403 }));
+  await assert.rejects(repo.addReply(id(2), id(1), 'Hello'), { message: 'Social request failed' });
+  await assert.rejects(repo.deleteReply(id(2), id(3)), { message: 'Social request failed' });
+  assert.equal(calls.length, 2);
+});

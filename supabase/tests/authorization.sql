@@ -27,8 +27,8 @@ begin
   raise exception 'Expected SQLSTATE % from %', expected, command;
 end $$;
 
-select pg_temp.ok((select count(*) = 2 and bool_and(relrowsecurity)
-  from pg_class where relnamespace = 'asl_social'::regnamespace and relkind = 'r'), 'RLS on both tables');
+select pg_temp.ok((select count(*) = 4 and bool_and(relrowsecurity)
+  from pg_class where relnamespace = 'asl_social'::regnamespace and relkind = 'r'), 'RLS on all social tables');
 set local role authenticated;
 select pg_temp.ok(not has_schema_privilege('asl_private', 'USAGE')
   and not has_schema_privilege('asl_social','CREATE'), 'schema isolation');
@@ -186,6 +186,7 @@ delete from auth.users where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 select pg_temp.ok((select count(*)=1 and bool_and(id=:'b_id') from asl_social.characters)
   and (select count(*)=1 and bool_and(character_id=:'b_id') from asl_social.dispatches),
   'deleting synthetic A leaves B untouched');
+\ir interactions.sql
 rollback;
 \o
 \echo PASS: visibility revocation, author and account cascades, B retained

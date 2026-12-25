@@ -26,6 +26,10 @@ psql=(psql -X -q -v ON_ERROR_STOP=1)
 "${psql[@]}" -v full=true -f rollback.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261223222000_my_character_ids.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261225170000_portraits.sql
+"${psql[@]}" --single-transaction -f ../migrations/20261225190000_interactions.sql
+audit=$("${psql[@]}" -At -f ../check-interactions.sql)
+[[ "$audit" == 't|t|t|t|t|t|t' ]] || { echo "Interaction audit failed: $audit"; exit 1; }
+echo 'PASS: interaction catalog, policies and grants'
 "${psql[@]}" -f authorization.sql
 "${psql[@]}" -f portraits.sql
 
@@ -34,7 +38,12 @@ psql=(psql -X -q -v ON_ERROR_STOP=1)
 set role authenticated;
 set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
 insert into asl_social.characters (display_name) values ('Restore') returning id \gset
-insert into asl_social.dispatches (character_id, content) values (:'id', 'Retained');
+insert into asl_social.dispatches (character_id, content) values (:'id', 'Retained') returning id as post \gset
+update asl_social.characters set visibility='community' where id=:'id';
+update asl_social.dispatches set visibility='community' where id=:'post';
+insert into asl_social.dispatch_likes values (:'post', :'id');
+insert into asl_social.replies(dispatch_id, character_id, content) values (:'post', :'id', 'Retained reply');
+update asl_social.characters set visibility='private' where id=:'id';
 reset role;
 set role service_role;
 select asl_social.reserve_portrait(:'id') as portrait \gset
@@ -71,8 +80,18 @@ do $$
 begin
   if asl_social.my_character_ids() is distinct from '{}'::uuid[]
      or exists (select id from asl_social.characters) or exists (select id from asl_social.dispatches)
+     or exists (select id from asl_social.replies) or exists (select character_id from asl_social.dispatch_likes)
      or has_column_privilege('asl_social.characters', 'owner_id', 'SELECT')
     then raise exception 'Restored privacy checks failed'; end if;
+end $$;
+set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
+update asl_social.characters set visibility='community' where display_name='Restore';
+do $$
+begin
+  if not exists (select 1 from asl_social.replies r
+    cross join lateral asl_social.dispatch_counts(array[r.dispatch_id], r.character_id) s
+    where r.content='Retained reply' and s.likes=1 and s.replies=1 and s.liked)
+    then raise exception 'Missing restored interactions'; end if;
 end $$;
 SQL
 echo 'PASS: logical backup and restore, author link and account isolation'

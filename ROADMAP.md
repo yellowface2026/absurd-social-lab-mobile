@@ -14,9 +14,27 @@ Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and 
 
 ## Android closed beta · 25 December 2026
 
-**The closed beta is targeted for 30 December.** Checkpoint `6ccf28d` preserves the previously staged mobile login, server-owned character list, privacy controls and feed. The mobile portrait deployment passed two-account hosted verification after checkpoint `aa7f928`. Photo controls are enabled in the updated app. Distribution and physical acceptance remain open.
+**The closed beta is targeted for 30 December.** Checkpoint `6ccf28d` preserves the previously staged mobile login, server-owned character list, privacy controls and feed. The mobile portrait deployment passed two-account hosted verification after checkpoint `aa7f928`. Photo controls are enabled in the updated app. The owner confirmed portrait upload on a physical Samsung on 25 December. Distribution and the rest of device acceptance remain open.
 
-### What changed
+### Likes and conversations · local checkpoint
+
+Started from clean portrait release `6138c2c`. **Deployment approval is pending.** The app keeps `interactionsEnabled` off until [hosted authorization and cleanup](supabase/PREFLIGHT.md#interaction-rollout--25-december-2026--pending-approval) pass. Existing member feeds and guest collections remain available. No dependency, snapshot, website or account migration.
+
+- Tap the heart to like or unlike as the currently selected shared character. The count changes immediately and rolls back on failure. The server confirms the final count. Each character has its own heart even within one account. A private selection can read conversations without sending its ID as an actor.
+- Tap the reply count to open the original dispatch and oldest-first replies. Each reply shows the current character name, portrait or initial, and local timestamp. Replies accept up to 500 characters. Owners can confirm deletion of their own replies. A draft belongs to this screen and author only. A failed send keeps the text while the screen stays open.
+- [Migration five](supabase/migrations/20261225190000_interactions.sql) adds `dispatch_likes` with a composite primary key and `replies` with stable UUIDs and a time/ID paging index. Foreign keys cascade on deletion. Both tables enforce RLS, restrict author writes to server-confirmed owners and check the dispatch, its author and participant visibility even for owners. Two invoker RPCs set the desired like state and batch visible counts. No exposed account IDs.
+- Refresh or reopen Feed or Conversation for changes from other devices. Previously displayed content may remain until refresh. Republishing can restore eligible interactions. After an uncertain response refresh before resending. Conversation pages contain 20 replies. After posting or deleting, the first page reloads. No offline queue, realtime subscription, nested replies, notifications, messaging, ranking, blocking or reporting in this stage.
+
+| Interaction checks on 25 December | Result |
+| --- | --- |
+| App and mocks | Node 24.14.0 passed 49 tests. Expo lint and TypeScript passed. Expo Doctor passed 20/20. Tests include rollback, repeated taps, switch isolation, bounded counts, reply cursors and uncertain responses. |
+| Disposable services | PostgreSQL 17.12 and PostgREST 16.8 passed the grant audit, RLS tests, concurrent two-client likes, author switching, reply pages, cross-account denials, withdrawal, restoration and deletion cascades. The new two-way hosted interaction checks ran on synthetic identities and a local socket. |
+| Browser simulation | An isolated export with the feature enabled and mocked service calls passed heart rollback and retry, unlike, draft retention after failure, posting, Back and feed counts, confirmed deletion, private-character lockout and dispatch withdrawal. |
+| Live mobile service | Read-only checks matched four migration versions, disabled signup and one pending dry-run file. No deployment, hosted test writes, new accounts or live interaction acceptance yet. |
+| Android bundles | Single-worker production Hermes exports passed for the gated checkout and a separate enabled test copy with synthetic configuration. Checked the mobile origin, expected publishable value, controls and absence of the former project reference and secret keys. No signed APK or AAB. |
+| Physical Samsung | **Portrait upload only** confirmed by the owner. Likes, replies, restart, other portrait actions and second-device behavior remain unverified. No new iOS result. |
+
+### Portraits
 
 - Saved characters have a separate photo flow. Pick a gallery image, preview it, check who can see it, then tap **Upload this photo**. Replace and remove have explicit actions. The existing 1024-pixel JPEG compression stays in place. Guest and historical files are untouched. No local import.
 - The [portrait rollout](supabase/PREFLIGHT.md#portrait-rollout--25-december-2026) uses one private bucket and a verified server function. Profiles and feed authors use the current photo. A stale device cannot share a newly changed photo through the updated app. The server checks audience and the prior photo on replacement. Visibility changes take effect on new reads. Already displayed material may remain on screen until refresh.
@@ -34,7 +52,7 @@ Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and 
 | Live web app | The exported app used two browser sessions against the mobile service. Cancel sent no upload. A synthetic gallery image was compressed to a 1024-pixel JPEG and restored on reload. B could see A's shared dispatch and portrait but could not select A's character. Refresh showed the replacement and then hid the withdrawn post. Removal persisted on reload. Both accounts logged out. The feed query was restricted to the test author. |
 | Cleanup | Only the two temporary accounts and their test records were removed. The original account, session, character and dispatch counts matched preflight. Zero portrait files, references or cleanup entries remained. No personal files were used. |
 | Android | Single-worker production Hermes export passed. Bundle checks found the explicit upload action, independent mobile URL and publishable value and excluded the prior backend reference and server code. Local Expo Go Android manifest returned 200 for SDK 58. No signed APK or AAB was built. |
-| Physical devices | **Awaiting owner confirmation.** No new Samsung or iOS result. Fresh browser and repository clients do not establish physical cross-device recovery. |
+| Physical devices | **Owner confirmed Samsung portrait upload.** Other device checks remain open, including physical cross-device recovery. |
 
 ### Samsung acceptance
 
@@ -45,13 +63,24 @@ On trusted Wi-Fi, start `npx expo start --go --clear --max-workers 1` from the m
 - [ ] Sign into A on a second installation with no saved preferences. Confirm both private and shared characters are editable. Device selections and themes can differ.
 - [ ] With the app loaded, disable Wi-Fi and mobile data, refresh Feed and verify the connection message. Reconnect and retry. Log out and try Back. Check guest records are unchanged.
 - [ ] Use approved account B to confirm that A's characters cannot be selected, only the published pair appears in Feed, and hiding A's character removes the post on refresh. Publish from B and check newest-first order from A.
-- [ ] With the updated bundle, test preview and cancel, upload, replacement, removal, private visibility, community feed visibility, withdrawal and second-device recovery. Verify denial of gallery access leaves the old portrait intact.
+- [x] Upload a portrait on a physical Samsung. Owner confirmed on 25 December 2026.
+- [ ] With the updated bundle, test preview and cancel, orientation, replacement, removal, private visibility, community feed visibility, withdrawal and second-device recovery. Verify denial of gallery access leaves the old portrait intact.
 
-### Recommended for 26 December
+#### After hosted approval and an enabled build
 
-1. Complete Samsung acceptance with the confirmed mobile account. Arrange a second approved tester and second installation. Prioritize session loss, wrong-account access, missing authors or duplicate posts.
-2. Verify gallery access, orientation, cancel, explicit upload, replacement, removal, Feed refresh and error recovery in Expo Go. Confirm photo restoration on an independent installation. Check existing guest photos and data remain unchanged.
-3. Confirm the closed distribution route, build identity and free build availability. Prepare a signed internal Android build for installation and upgrade checks before 30 December. Keep public enrollment disabled. Expo Go does not verify installed-app links or signing.
+Use two approved members A and B. Use only disposable test content. Keep passwords, tokens, links, screenshots with identifying content and email addresses out of reports.
+
+- [ ] B publishes a dispatch. On Samsung, select A’s private character. Refresh Feed and open the reply count. Check that the heart is disabled, there is no composer and nothing was published.
+- [ ] Switch to a shared A character in Characters. Check its name in Feed. Tap the heart rapidly and verify one saved like after refresh and restart. Refresh B’s installation. Both should show the same count. Switch to a second shared A character and verify a separate heart. Unlike and compare counts.
+- [ ] Open the conversation from Feed. Confirm the original is above the replies. Send replies as A and B. Check the names, portraits, times and oldest-first order. Use **Load more replies** on a longer thread. Delete only your own reply and verify both feed counts after refresh.
+- [ ] Disable both mobile data and Wi-Fi with Feed open. Tap a heart and wait for rollback. Try posting a reply in an already open conversation. Check that the draft survives failure. Reconnect and refresh before retrying.
+- [ ] Hide A’s participating character and refresh B. Its reply and like should disappear. Restore sharing deliberately and compare counts. Hide B’s post, then its author separately. Check that the thread and counts disappear on refresh. Log out and try Back.
+
+### Recommended next phase · Android release acceptance
+
+1. **26 December** — Review the one pending migration, complete authorized mobile deployment, run the disposable two-member suite, verify cleanup and only then enable controls. Keep the existing app available if the gate stays closed.
+2. **27–28 December** — Finish Samsung and independent installation checks. Prioritize session loss, wrong-account access, hidden content, duplicate writes and photo recovery. Confirm a free distribution route, build identity and approved tester list.
+3. **29–30 December** — Prepare a signed internal Android candidate if authorized and available within the free quota. Check installation, upgrade with existing guest data, restart, logout and the installed mobile callback scheme. Resolve blockers before inviting the closed group. Keep registration disabled and defer larger social features.
 
 ## Phase 3B.7 and Phase 4
 
@@ -210,4 +239,4 @@ The approved rollout and verification are recorded in [Phase 3B.7 and Phase 4](#
 
 ### Later work
 
-Later explore replies, conversations, image dispatches, Observe relationships and discovery without popularity ranking.
+After release acceptance, prioritize blocking and reporting before wider participation. Later explore image dispatches, Observe relationships and discovery without popularity ranking.

@@ -73,6 +73,9 @@ export function createStyles(colors: Theme['colors']) {
     accent: { ...fonts.body, color: colors.accent, fontWeight: '600', fontSize: 15 },
     link: { ...fonts.body, color: colors.accent, fontSize: 17, paddingVertical: 12 },
 
+    interaction: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+    heart: { fontSize: 28, color: colors.accent },
+    reply: { paddingVertical: 12, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
     field: { gap: 8 },
     input: { ...fonts.body, color: colors.text, backgroundColor: colors.input, borderColor: colors.border, borderWidth: 1, borderRadius: 6, padding: 12, fontSize: 16 },
     multiline: { minHeight: 144, textAlignVertical: 'top' },

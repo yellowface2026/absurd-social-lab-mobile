@@ -14,6 +14,7 @@ export type CloudDispatch = Metadata & Required<DispatchFields> & { character_id
 export type FeedCursor = Pick<Metadata, 'created_at' | 'id'>;
 
 const characterColumns = 'id,display_name,introduction,attributes,portrait_path,visibility,created_at,updated_at';
+const replyColumns = 'id,dispatch_id,character_id,content,created_at';
 const dispatchColumns = 'id,character_id,content,mood,visibility,created_at,updated_at';
 
 function check(valid: unknown): asserts valid {
@@ -91,6 +92,24 @@ function dispatch(row: unknown): CloudDispatch {
   };
 }
 
+function counts(row: unknown) {
+  fields(row, ['dispatch_id', 'likes', 'replies', 'liked', 'can_interact']);
+  const { likes, replies, liked, can_interact } = row;
+  check(typeof likes === 'number' && Number.isSafeInteger(likes) && likes >= 0);
+  check(typeof replies === 'number' && Number.isSafeInteger(replies) && replies >= 0);
+  check(typeof liked === 'boolean' && typeof can_interact === 'boolean' && (!liked || (can_interact && likes > 0)));
+  return { id: uuid(row.dispatch_id), likes, replies, liked, canInteract: can_interact };
+}
+export type Counts = ReturnType<typeof counts>;
+
+function reply(row: unknown) {
+  fields(row, replyColumns.split(','));
+  return {
+    id: uuid(row.id), dispatch_id: uuid(row.dispatch_id), character_id: uuid(row.character_id),
+    created_at: timestamp(row.created_at), content: text(row.content),
+  };
+}
+
 function characterInput(value: Partial<CharacterFields>) {
   fields(value, ['display_name', 'introduction', 'attributes']);
   const result: Partial<CharacterFields> = {};
@@ -164,7 +183,76 @@ export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, l
     return { page: page.slice(0, size), next };
   }
 
+  // A refresh or a navigation during a write must not race an older count
+  // back onto the screen. Scope pending requests to this verified client.
+  const pending = new Map<string, Promise<unknown>>();
+  async function interaction<T>(id: string, operation: () => Promise<T>) {
+    if (pending.has(id)) throw new Error('Interaction in progress');
+    const request = operation();
+    pending.set(id, request);
+    try { return await request; } finally { pending.delete(id); }
+  }
+
   return {
+    async dispatchCounts(ids: string[], actor?: string) {
+      check(ids.length <= 30);
+      if (!ids.length) return [];
+      const targets = ids.map(uuid);
+      await Promise.allSettled(targets.map(id => pending.get(id)));
+      const result = await rows(db.rpc('dispatch_counts', { targets, actor: actor ? uuid(actor) : null })
+        .abortSignal(lifetime), counts);
+      check(result.every(row => targets.includes(row.id) && (actor || !row.canInteract)));
+      return result;
+    },
+    setLike(id: string, actor: string, wanted: boolean) {
+      return interaction(id, async () => {
+        check(typeof wanted === 'boolean');
+        const result = await one(db.rpc('set_dispatch_like', { target: uuid(id), actor: uuid(actor), wanted })
+          .abortSignal(lifetime), counts);
+        check(result.id === id && result.canInteract);
+        return result;
+      });
+    },
+    addReply(id: string, actor: string, content: string) {
+      return interaction(id, async () => {
+        const body = { dispatch_id: uuid(id), character_id: uuid(actor), content: text(content).trim() };
+        check(body.content && body.content.length <= 500);
+        const result = await one(db.from('replies').insert(body).select(replyColumns).abortSignal(lifetime), reply);
+        check(result.dispatch_id === id && result.character_id === actor);
+        return result;
+      });
+    },
+    deleteReply(id: string, replyId: string) {
+      return interaction(id, async () => {
+        const result = await one(db.from('replies').delete().eq('dispatch_id', uuid(id)).eq('id', uuid(replyId))
+          .select('id').abortSignal(lifetime), row => {
+          fields(row, ['id']);
+          return uuid(row.id);
+        });
+        check(result === replyId);
+      });
+    },
+    async replies(id: string, after?: FeedCursor, size = 20) {
+      check(Number.isInteger(size) && size >= 1 && size <= 30);
+      const query = db.from('replies').select(replyColumns + ',author:characters!inner(' + characterColumns + ')')
+        .eq('dispatch_id', uuid(id)).eq('author.visibility', 'community')
+        .order('created_at').order('id').limit(size + 1);
+      if (after) {
+        const date = timestamp(after.created_at);
+        query.or(`created_at.gt.${date},and(created_at.eq.${date},id.gt.${uuid(after.id)})`);
+      }
+      const page = await rows(query.abortSignal(lifetime), row => {
+        fields(row, [...replyColumns.split(','), 'author']);
+        const { author: embedded, ...data } = row;
+        const item = reply(data);
+        const author = character(embedded);
+        check(item.dispatch_id === id && author.id === item.character_id && author.visibility === 'community');
+        return { ...item, author };
+      });
+      const last = page[size - 1];
+      const next = page.length > size ? { created_at: last.created_at, id: last.id } : null;
+      return { items: page.slice(0, size), next };
+    },
     async myCharacters() {
       // Only server-issued IDs from this verified session can enter the picker.
       // Load normal profile projections under the existing RLS in bounded batches.

@@ -14,6 +14,8 @@ from uuid import UUID
 PROJECT = "oqmigiosrpxesyonafgv"
 ORIGIN = f"https://{PROJECT}.supabase.co"
 FIELDS = {
+    "dispatch_likes": "dispatch_id,character_id",
+    "replies": "id,dispatch_id,character_id,content,created_at",
     "characters": "id,display_name,introduction,attributes,portrait_path,visibility,created_at,updated_at",
     "dispatches": "id,character_id,content,mood,visibility,created_at,updated_at",
 }
@@ -143,7 +145,74 @@ class Suite:
                                          {"owner_id": self.users[other]}, {"Content-Profile": "asl_social"})
             check(status == 404 and error.get("code") == "PGRST202", "Unexpected account argument accepted")
 
-    def exercise(self):
+    def interactions(self, owner, member):
+        from concurrent.futures import ThreadPoolExecutor
+
+        host, actor = self.characters[owner][0], self.characters[member][0]
+        post = self.posts[owner]
+
+        def rpc(who, name, args, expected=(200,)):
+            status, data = self.request(who, "POST", "/rest/v1/rpc/" + name, args,
+                                        {"Content-Profile": "asl_social"})
+            check(status in expected and all(uid not in json.dumps(data) for uid in self.users.values()),
+                  f"Unexpected {name} response ({status})")
+            return data
+
+        def like(who, wanted, expected=(200,)):
+            return rpc(who, "set_dispatch_like", {"target": post, "actor": actor, "wanted": wanted}, expected)
+
+        def counts(likes, replies, shared=True):
+            for who in (owner, member):
+                args = {"targets": [post], "actor": self.characters[who][0]}
+                result = rpc(who, "dispatch_counts", args)
+                check(result == [{"dispatch_id": post, "likes": likes, "replies": replies,
+                                  "liked": bool(likes and who == member),
+                                  "can_interact": shared or who == owner}], "Wrong interaction counts")
+
+        def denied(who):
+            like(who, True, (403,))
+            status, _ = self.rest(who, "replies", "POST", body)
+            check(status == 403, "Reply unexpectedly accepted")
+
+        body = {"dispatch_id": post, "character_id": actor, "content": self.marker}
+        rpc(None, "dispatch_counts", {"targets": [post], "actor": None}, (401, 403))
+        for table in ("dispatch_likes", "replies"):
+            check(self.rest(None, table, dispatch_id=post)[0] in (401, 403), "Guest read")
+        denied(owner)
+        counts(0, 0)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for result in pool.map(lambda _: like(member, True), range(2)):
+                check(len(result) == 1 and result[0]["liked"], "Concurrent like failed")
+        counts(1, 0)
+        check(like(owner, False) == [], "Foreign unlike")
+        row, = self.rows(member, "replies", "POST", body)
+        rid = str(UUID(row["id"]))
+        check(self.rows(owner, "replies", id=rid) == [row], "Reply missing")
+        check(self.rows(owner, "replies", "DELETE", id=rid, dispatch_id=post) == [], "Foreign delete")
+        check(self.rest(member, "replies", "PATCH", {"character_id": host}, id=rid)[0] == 403,
+              "Reply reassignment")
+        counts(1, 1)
+        for who, table, uid in ((owner, "dispatches", post), (owner, "characters", host),
+                                (member, "characters", actor)):
+            self.rows(who, table, "PATCH", {"visibility": "private"}, id=uid)
+            denied(member)
+            for viewer in (owner, member):
+                for resource in ("dispatch_likes", "replies"):
+                    check(not self.rows(viewer, resource, dispatch_id=post), "Hidden interactions visible")
+                if who == owner:
+                    check(rpc(viewer, "dispatch_counts", {"targets": [post], "actor": actor}) == [],
+                          "Hidden counts visible")
+            if who == member:
+                counts(0, 0, False)
+            self.rows(who, table, "PATCH", {"visibility": "community"}, id=uid)
+            counts(1, 1)
+        check(self.rows(member, "replies", "DELETE", id=rid, dispatch_id=post, content=self.marker) == [row],
+              "Own reply removal failed")
+        like(member, False)
+        counts(0, 0)
+        print(f"PASS {member} on {owner}: concurrent likes, replies, ownership, withdrawal and counts")
+
+    def exercise(self, interactions=False):
         for who in ("A", "B"):
             self.login(who)
         check(self.users["A"] != self.users["B"], "Two distinct test accounts required")
@@ -182,6 +251,9 @@ class Suite:
         self.verify_ownership(original)
         print("PASS caller-only private and shared IDs, anonymous denial and no account argument")
         print("PASS both directions: private reads and edits denied, published posts and authors visible")
+        if interactions:
+            for owner, reader in pairs:
+                self.interactions(owner, reader)
         a, name = self.characters["A"]
         b, _ = self.characters["B"]
         post = self.posts["A"]
@@ -248,14 +320,14 @@ class Suite:
 
 
 def main():
-    if sys.argv[1:] != ["--approved", PROJECT] or not sys.stdin.isatty():
+    if sys.argv[1:] not in (["--approved", PROJECT], ["--approved", PROJECT, "--interactions"]) or not sys.stdin.isatty():
         raise Stop("Requires explicit post-deployment approval and an interactive terminal")
     warnings.simplefilter("error", getpass.GetPassWarning)
     suite = Suite()
     print(f"Target {PROJECT}. Temporary community records will be visible. Marker {suite.marker}")
     check(input("Type the marker to authorize this run: ").strip() == suite.marker, "Cancelled")
     try:
-        suite.exercise()
+        suite.exercise(interactions="--interactions" in sys.argv)
     finally:
         if not suite.finish():
             raise Stop("Review cleanup before any further run")

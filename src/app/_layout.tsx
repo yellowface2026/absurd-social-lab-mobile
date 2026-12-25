@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/auth/provider';
 import { Logout } from '@/components/logout';
 import { Action, Paragraph, Screen } from '@/components/screen';
+import { interactionsEnabled } from '@/logic/interactions';
 import { displayName } from '@/constants/brand';
 import { LabProvider, MemberLab, useLab, useRestoreLab } from '@/services/lab';
 import { CorruptData, UnsupportedVersion } from '@/services/storage';
@@ -92,6 +93,9 @@ function LabStack() {
         <Stack.Screen name="personas" options={{ title: 'Characters' }} />
         <Stack.Screen name="create" options={{ title: 'Create' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={access.account && interactionsEnabled}>
+        <Stack.Screen name="conversation" options={{ title: 'Conversation' }} />
       </Stack.Protected>
       <Stack.Protected guard={access.account}>
         <Stack.Screen name="account" options={{ title: 'Account settings' }} />

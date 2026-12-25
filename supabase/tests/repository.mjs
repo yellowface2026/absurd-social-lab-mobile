@@ -1,6 +1,6 @@
 // Launched only from run-local.sh. Both servers use the fixture's private sockets.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { request } from 'node:http';
@@ -31,7 +31,7 @@ const exited = once(server, 'exit');
 // Bypass HTTP networking completely, including for unexpected paths.
 function localFetch(url, options) {
   const { pathname, search } = new URL(url);
-  assert.match(pathname, /^\/rest\/v1\/(characters|dispatches|rpc\/my_character_ids)$/);
+  assert.match(pathname, /^\/rest\/v1\/(characters|dispatches|replies|rpc\/(my_character_ids|dispatch_counts|set_dispatch_like))$/);
   return new Promise((resolve, reject) => {
     const req = request({
       socketPath, path: pathname.slice('/rest/v1'.length) + search, method: options.method,
@@ -49,11 +49,15 @@ function localFetch(url, options) {
   });
 }
 
-function member(sub) {
+function tokenFor(sub) {
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const claims = { sub, role: 'authenticated', is_anonymous: false, exp: Math.floor(Date.now()/1000) + 120 };
   const payload = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims);
-  const token = payload + '.' + createHmac('sha256', secret).update(payload).digest('base64url');
+  return payload + '.' + createHmac('sha256', secret).update(payload).digest('base64url');
+}
+
+function member(sub) {
+  const token = tokenFor(sub);
   const client = createClient('https://fixture.invalid', 'sb_publishable_fixture', {
     accessToken: async () => token, global: { fetch: localFetch }, db: { retry: false },
   });
@@ -72,6 +76,12 @@ try {
       await delay(100);
     }
   }
+  const rehearsal = spawnSync('python3', ['-B', 'local_interactions.py'], {
+    input: JSON.stringify({ A: tokenFor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+      B: tokenFor('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') }),
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  assert.equal(rehearsal.status, 0);
   const first = await a.createCharacter({ display_name: 'Tea', attributes: { tags: ['green'] } });
   const second = await a.createCharacter({ display_name: 'Coffee' });
   const other = await b.createCharacter({ display_name: 'Tea' });
@@ -122,6 +132,52 @@ try {
     assert.deepEqual((await viewer.communityFeed()).items.map(item => item.dispatch.id),
       [reply.id, newest.id, post.id]);
   }
+  const target = post.id;
+  const summary = async (viewer, actor) => (await viewer.dispatchCounts([target], actor))[0];
+  const empty = { id: target, likes: 0, replies: 0, liked: false, canInteract: true };
+  assert.deepEqual(await summary(a, first.id), empty);
+  assert.deepEqual(await summary(a), { ...empty, canInteract: false });
+  await assert.rejects(a.setLike(target, second.id, true));
+  await assert.rejects(a.addReply(target, second.id, 'Private'));
+  await assert.rejects(a.setLike(target, other.id, true));
+  await assert.rejects(a.addReply(target, other.id, 'Impersonation'));
+  const freshB = member('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  const results = await Promise.all([b, freshB].map(viewer => viewer.setLike(target, other.id, true)));
+  assert.ok(results.every(row => row.liked && row.likes === 1));
+  assert.deepEqual(await summary(a, first.id), { ...empty, likes: 1 });
+  await assert.rejects(a.setLike(target, other.id, false));
+  assert.equal((await a.setLike(target, first.id, true)).likes, 2);
+  assert.equal((await summary(freshA, first.id)).liked, true);
+  await a.setCharacterVisibility(second.id, 'community');
+  assert.equal((await summary(a, second.id)).liked, false);
+  assert.equal((await a.setLike(target, second.id, true)).likes, 3);
+  assert.equal((await a.setLike(target, first.id, false)).likes, 2);
+  assert.equal((await a.setLike(target, second.id, false)).likes, 1);
+  const one = await b.addReply(target, other.id, 'First reply');
+  const two = await a.addReply(target, first.id, 'Second reply');
+  const start = await a.replies(target, undefined, 1);
+  assert.equal(start.items[0].id, one.id);
+  assert.equal(start.items[0].author.id, other.id);
+  const end = await b.replies(target, start.next, 1);
+  assert.equal(end.items[0].id, two.id);
+  assert.equal(end.next, null);
+  await assert.rejects(a.deleteReply(target, one.id));
+  assert.equal((await summary(b, other.id)).replies, 2);
+  await a.deleteReply(target, two.id);
+  await b.setCharacterVisibility(other.id, 'private');
+  assert.deepEqual(await summary(a, first.id), empty);
+  assert.deepEqual((await a.replies(target)).items, []);
+  await b.setCharacterVisibility(other.id, 'community');
+  await a.setDispatchVisibility(target, 'private');
+  assert.equal(await summary(b, other.id), undefined);
+  assert.deepEqual((await b.replies(target)).items, []);
+  await assert.rejects(b.addReply(target, other.id, 'Withdrawn'));
+  await a.setDispatchVisibility(target, 'community');
+  assert.deepEqual(await summary(freshB, other.id), { ...empty, likes: 1, liked: true, replies: 1 });
+  await b.deleteReply(target, one.id);
+  assert.deepEqual(await b.setLike(target, other.id, false), empty);
+  await a.setCharacterVisibility(second.id, 'private');
+  console.log('PASS: concurrent clients, switched characters, reply pages, counts and visibility');
   await b.setDispatchVisibility(reply.id, 'private');
   await assert.rejects(a.getDispatch(reply.id), /unavailable/);
   await assert.rejects(a.editDispatch(reply.id, { content: 'Denied' }), /unavailable/);
