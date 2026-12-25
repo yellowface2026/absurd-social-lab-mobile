@@ -6,11 +6,42 @@ This is a low-pressure, conversation-first social app. People can introduce them
 
 Absurd Social Lab is the internal project name. The provisional display name lives in `app.json` under `expo.name`. The app reads it through `src/constants/brand.ts`. Preserve the project slug, stable URL scheme, storage namespaces and application IDs when changing the display name.
 
+## Independent mobile backend
+
+The mobile beta has its own Supabase project, **absurd-social-lab-mobile** (`oqmigiosrpxesyonafgv`, eu-west-1). Only that project supplies mobile Auth and the community database. Leave the website and its production project untouched. No exports, website account migration, account matching, session transfer, portrait uploads or reassignment of local data. A person using the same email still needs a fresh mobile account. Previous installations and bundles can retain the old URL. Use a fresh mobile bundle before testing.
+
+Phase 3B.5 checkpoint `b12f20e` passed 28 Node tests, Expo lint, TypeScript and the isolated PostgreSQL 17.12, PostgREST and synthetic Auth rehearsals. Expo Doctor reported five SDK 58 patch gaps (19/20). [Mobile preflight](supabase/PREFLIGHT.md) records independent target verification, migration checks and the approval boundary. See [Phase 3B.7 and Phase 4](#phase-3b7-and-phase-4) for current hosted and app results.
+
+## Phase 3B.7 and Phase 4
+
+### Closed beta · 23 December 2026
+
+**Phase 3B.7 deployed.** On `oqmigiosrpxesyonafgv`, public registration is disabled. Email login remains enabled and email confirmation remains required. The CLI applied `20261217002320_characters.sql` and `20261217002321_dispatches.sql`. The final history matched and the dry run listed no pending migrations. Only `asl_social` was added to the exposed schemas. Neither the private schema nor author account IDs or credentials are exposed through social reads. [Deployment record](supabase/PREFLIGHT.md#applied-state).
+
+**Phase 4A.** Log in with a confirmed mobile account supplied by the beta administrator. Open Characters to create a private character with a name and optional text. Edit it or add and switch characters. Choose **Share character with community** to share a profile. Making a character private hides its published dispatches from others. Sharing it again reveals those previously published dispatches. Cloud profiles use initials. Guest portraits and all existing local collections stay on the device.
+
+**Phase 4B.** In Create, select an author and save a private dispatch or publish from a shared character. Publication creates a private row first. If the visibility update fails, check Characters and publish the existing draft to avoid duplicates. Change a dispatch’s visibility on its profile. Feed includes only community dispatches by community authors, newest creation time first, with UUIDs breaking ties. Refresh or reopen Feed for changes. Both Feed and Characters support loading older posts.
+
+| Verification | Result |
+| --- | --- |
+| Local and simulated | Node 24.14.0 passed 34 tests. Coverage includes account-bound tokens, isolated device preferences and restoration, allowed text fields, privacy, pagination and uncertain publication. Expo lint and TypeScript passed. The PostgreSQL 17.12 and PostgREST 16.8 rehearsal passed with mutual feed reads, private profile checks, reversal, restore and synthetic Auth. |
+| Live service | Two confirmed temporary members used ordinary password sessions through the Data API. Each read the other's published post and author. Both were denied private reads and edits. Protected column reads, guest access, cross-account changes and deletes, author reassignment and foreign posting were denied. Hiding an author withdrew the post. |
+| Live browser | A temporary headless browser exercised the exported app against the independent hosted service. Guest creation, login, private creation, name and introduction edits, switching authors, private save, publishing, making a dispatch private and republishing, mutual visibility, newest-first order, logout, restoration, hiding an author and unchanged guest bytes passed. |
+| Cleanup | Only disposable accounts created for these checks and their own data were removed. Read-only counts confirmed zero users, identities, sessions, characters and dispatches. An administrator must provision approved testers before anyone can sign in. No email was sent. |
+| Bundles | Sequential single-worker production exports for Android, iOS and web passed. The mobile URL and publishable value were present and the prior project reference was absent. |
+| Devices | No new Android or iOS device test. The earlier Samsung result used the previous backend. Verify native storage, refresh, navigation and both-account behavior on real devices. |
+
+**Owner recovery.** The separately approved third migration deployed the no-argument `asl_social.my_character_ids()` lookup. The server supplies only the caller's IDs, including shared characters. A fresh installation fetches those profiles under RLS. Only theme and selection are device preferences. See [the hosted checks](supabase/PREFLIGHT.md#applied-state).
+
+**25 December review.** All three migration hashes and remote versions matched. Public signup was still disabled. The disposable PostgreSQL 17 and PostgREST two-member test restored private and shared characters on a fresh client and excluded the second member's shared character. Node 24 passed 36 tests, lint and TypeScript passed and Expo Doctor flagged the same five patch updates. Physical cross-device recovery remains open.
+
+**Limits.** No media uploads, automatic imports, offline cloud queue, realtime subscription or public enrollment. Feed changes appear on refresh. Existing guest and account snapshots are untouched. Expo Doctor flagged five SDK 58 patch updates. The app code requires a new bundle on each test device.
+
 ## Phase 3A · Accounts and authentication
 
-The mobile client implements email registration, password login, device logout, session restoration and refresh, private account settings, protected routes and PKCE confirmation. The owner verified live email/password login on a physical Samsung Android device. The mobile app makes no social database or cloud storage calls.
+The mobile client implements email registration, password login, device logout, session restoration and refresh, private account settings, protected routes and PKCE confirmation. The owner verified login on a physical Samsung Android device against the prior backend. That version made no social database or cloud storage calls.
 
-Phase 2 remains available within each collection. It includes multiple characters, switching in the profile and composer, editable introductions and attributes, portraits, chronological text dispatches with moods, and Sunflower Yellow, Black and White and Jungle Green themes. The feed resolves each author's current name and photo by character ID.
+Phase 2 remains available in guest mode. It includes multiple characters, switching in the profile and composer, editable introductions and attributes, portraits, chronological text dispatches with moods, and Sunflower Yellow, Black and White and Jungle Green themes. The feed resolves each author's current name and photo by character ID.
 
 ### Verification record
 
@@ -32,22 +63,20 @@ On 17 December 2026, local checkpoint `b65bc4e` followed Phase 3A (`ecd9292`) an
 ### Account boundaries
 
 - A private Supabase Auth user may have multiple characters. Characters and dispatches have no email or credential fields. Only Account settings displays the account email and its confirmation status.
-- Signed-out users can log in, register or explicitly continue as guests. When configuration is absent, the app opens in guest mode with a setup notice. Anyone with device access can open the shared guest collection.
-- Each verified project host and user ID has a separate local collection, including its theme, active character, dispatches, backups and portrait paths. On an identity change the app unmounts the previous screens and drafts before loading another collection. Signing in never assigns or uploads guest data. Logging out retains the account collection for its next login on this installation.
+- Signed-out users can log in or explicitly continue as guests. The sign-up route is disabled. When configuration is absent, the app opens in guest mode with a setup notice. Anyone with device access can open the shared guest collection.
+- Each verified mobile account has separate device preferences and a cloud character list. Prior account snapshots and portraits remain in their original scopes. On an identity change the app unmounts the previous screens and drafts before loading another collection. Signing in never assigns or uploads guest data. Logging out retains the account’s device preferences for its next login.
 - `src/auth` owns the Supabase client, session verification, encrypted native adapter, access rules and PKCE support. Expo Router guards the lab, authentication screens and account route in `src/app/_layout.tsx`. Login and confirmation events lead to the home screen after verification. The lab provider handles character data only. See [storage notes](src/services/README.md).
-- On startup the client restores the session, checks expiry and validates the user with Supabase before opening local account data. A failed verification blocks access with retry and logout options. Automatic refresh follows native foreground state. An expired session must refresh or be verified again. Late responses from a previous identity are ignored.
+- On startup the client restores the session, checks expiry and validates the user with Supabase before opening cloud account data. A failed verification blocks access with retry and logout options. Automatic refresh follows native foreground state. An expired session must refresh or be verified again. Late responses from a previous identity are ignored.
 
-### Connect a development project
+### Configure the mobile project
 
-1. Confirm the existing website's Supabase project is suitable for development. It uses public URL and publishable key settings, server-side sessions and a web confirmation route. Sharing the project shares Auth accounts and email settings. Use a development project if changes could affect production. Do not copy website cookies, callbacks or server credentials.
-2. In the mobile root run `cp -n .env.example .env.local` and edit the ignored file locally. From the project's Connect dialog or Settings → API Keys, use the HTTPS project origin for `EXPO_PUBLIC_SUPABASE_URL` and the publishable key for `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The client accepts the modern publishable format only. Leave the committed template blank. Expo inlines public variables into the bundle, so never put privileged credentials in these files or in client code.
-3. In Authentication → Sign In / Providers → Email, verify the Email provider and new signups are allowed for testing. Keep Confirm email enabled. Use a confirmed test account for the first login. Login does not require the email callback.
-4. In Authentication → URL Configuration → Redirect URLs, check for `absurdsociallabmobile://auth/confirm`. Preserve the existing website entry `http://localhost:3000/auth/confirm` and Site URL. A separate Expo web build needs its own exact origin plus `/auth/confirm` for registration. Mobile always uses the app scheme. If an entry is missing, record the issue for the project owner. An unlisted redirect may fall back to the project's Site URL.
-5. In Authentication → Email Templates → Confirm signup, check that the mobile email link uses the Supabase-generated `{{ .ConfirmationURL }}`. A website-only template hardcoded to its own token-hash verification route may intercept mobile confirmations. Coordinate any edits with the website owner. If the website needs its current custom flow, use a separate development project or a conditional template that uses the generated link only when `{{ .RedirectTo }}` is the mobile redirect. Never disable confirmation to work around routing.
-6. Supabase's default mail service restricts recipients to project team addresses and rate limits delivery. Check the email address, spam folder, project Auth logs and SMTP settings. Use an approved test address or an already approved SMTP setup. No dashboard changes were made by the mobile implementation.
-7. With Node 24, install the locked packages using `npm ci` on a fresh checkout. Run `npx expo start --clear` after configuring the environment or changing the display name. Use an installed native build containing the current modules and URL scheme. Rebuild stale development clients. Expo Go does not register this custom scheme. Do not use a website localhost callback for mobile.
+1. In the [mobile dashboard](https://supabase.com/dashboard/project/oqmigiosrpxesyonafgv), confirm the reference and name above. Use **Connect** for the project URL and **Settings → API Keys** for its [publishable key](https://supabase.com/docs/guides/getting-started/api-keys). Do not use any secret or legacy service key. Stay on Free.
+2. On a new checkout run `cp -n .env.example .env.local` in the mobile root. Set `EXPO_PUBLIC_SUPABASE_URL=https://oqmigiosrpxesyonafgv.supabase.co` and set `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to that project's `sb_publishable_` value in the ignored file. Leave the tracked template blank. [Expo bundles public variables](https://docs.expo.dev/guides/environment-variables/). Keep credentials out of these files and chat.
+3. With Node 24, run `npm ci` only on a fresh checkout. Restart using `npx expo start --clear --max-workers 1` and fully reload. An unrecognized project or missing configuration leaves guest mode available. Never start an old build for this test.
+4. Have the authorized administrator provision confirmed mobile members privately in Authentication → Users. Keep public registration disabled and email confirmation on. Do not enable anonymous sign-in. Password login needs no callback.
+5. Before any later registration exercise, verify the mobile project's exact redirect `absurdsociallabmobile://auth/confirm` and the generated `{{ .ConfirmationURL }}` email link. Add redirects only with approval. Expo Go cannot register the mobile scheme. Test the installed build first. Use a separate exact Expo web callback only if required. Leave website settings alone.
 
-### Email confirmation behavior
+### Email confirmation behavior · deferred during the beta
 
 Registration with a returned session triggers verification. Registration without a session displays a pending message unless the server explicitly reports a confirmed email. An existing address can produce a deliberately ambiguous response. A pending message cannot guarantee delivery or a new account. Confirmed email and active login are separate states.
 
@@ -61,17 +90,16 @@ Guest records, character snapshots and local images are unencrypted. Per-account
 
 ## Manual verification
 
-Run `npm test`, `npx expo lint`, `npx tsc --noEmit` and `npx expo-doctor`. For a live browser check, run `npx expo start --clear` and press **w**. Use the same browser profile and origin for each step. For each native platform repeat on one installation, recording client, build and OS. Do not uninstall, clear storage or share credentials or confirmation links.
+Run `npm test`, `npx expo lint`, `npx tsc --noEmit` and `npx expo-doctor`. Use a consistent installation or browser origin. Never clear storage, share credentials or forward confirmation links. Record only OS, client, build and redacted results. Use approved mobile accounts and test data only.
 
-1. **Login.** If in guest mode, open Settings → Exit guest mode. Use Log in with existing confirmed account A. Open Settings → Account settings and privately check the correct account and confirmation status. Open Characters, create a uniquely named test character, then Write a dispatch → Add to feed. This saves locally. Set a distinctive theme and portrait.
-2. **Restore.** Wait for saves to finish, force-close the app and reopen online. Verify the same account, character, dispatch, portrait and theme without signing in again.
-3. **Logout.** Use Settings → Account settings → Log out. Try Back and direct navigation to `/account`, `/feed` and `/create` while signed out. Verify the account email and collection remain inaccessible.
-4. **Account isolation.** Log in as confirmed account B. Check Feed and Characters for absence of A's test content and drafts. Create a distinct B marker. Log out and return to A. Check that A's content is intact and B's marker is absent.
-5. **Guest protection.** Log out, choose Continue as guest, verify earlier guest records and absence of A and B markers. Create a guest marker if needed, exit guest mode, sign in again and verify it was never imported. Check it remains after returning to guest mode.
-6. **Registration.** First verify the installed native build opens a harmless `absurdsociallabmobile://auth/confirm` link with no parameters while signed out. Expect “Could not finish sign-in” because the link contains no code. If it does not open the correct app, stop before signup. Check the redirect and template above. Use one approved unused address once, expect Check your email and no account access. Open the latest message on the initiating installation. Verify the resulting account, then log out and test password login. If the exchange fails but login works, record confirmation and callback separately.
-7. **Errors.** Check malformed email, one incorrect password attempt and an offline login. Background across expiry, resume online and verify refresh. Repeat offline and check that expired data is blocked. Restore connectivity and retry. For a missing-settings test use a separate launch with both public variables unset and `EXPO_NO_DOTENV=1 npx expo start --clear`. Expect guest access, setup notices and no account access. Keep the existing environment file intact.
+1. **Login and restore.** Start in guest mode, record a guest marker, then exit guest mode. Log in as A. Privately verify Account settings. Create two characters and edit one. Switch author and theme, relaunch online and verify both characters and the selection.
+2. **Visibility.** Save a private dispatch. Share one author and publish a different dispatch. Log out and try Back and protected routes. Confirm the login screen has no registration option.
+3. **Account separation.** Log in as B. Check Feed for only the published pair. Neither A character should be selectable. Publish a B dispatch and verify it appears first for both members after refreshing. Hide A's author and verify B no longer sees the A dispatch after refresh.
+4. **Guest isolation.** Reopen guest mode. Verify the original guest marker and no account data. Check that the guest marker never entered the community.
+5. **Registration.** Confirm public signup remains disabled. Do not send signup email during the closed beta.
+6. **Errors.** Check malformed email, one incorrect password attempt and an offline login. Background across expiry, resume online and verify refresh. Repeat offline and check that expired data is blocked. Restore connectivity and retry. For a missing-settings test use a separate launch with both public variables unset and `EXPO_NO_DOTENV=1 npx expo start --clear`. Expect guest access, setup notices and no account access. Keep the existing environment file intact.
 
-### Phase 2 regression checklist within a guest or account collection
+### Phase 2 regression checklist in guest mode
 
 Run separately on iOS and Android. Record the OS, client and build, and any failures.
 
@@ -89,13 +117,13 @@ Run separately on iOS and Android. Record the OS, client and build, and any fail
 
 ## Phase 3B and later
 
-The [database and migration proposal](PHASE_3B.md) covers private Auth identity, multiple characters, public visibility, chronological dispatches, observations, replies, blocking, reporting, Storage and database-enforced ownership. The proposed initial audience is signed-in members. Current local IDs include slugs and numeric strings. Use private, retry-safe mappings and explicit consent for selected authenticated records. Never upload guest data automatically. No backend has been provisioned by this work.
+The [database and migration proposal](PHASE_3B.md) covers private Auth identity, multiple characters, public visibility, chronological dispatches, observations, replies, blocking, reporting, Storage and database-enforced ownership. The proposed initial audience is signed-in members. Current local IDs include slugs and numeric strings. Use private, retry-safe mappings and explicit consent for selected authenticated records. Never upload guest data automatically. The new project has a separate migration history.
 
-Phase 3B.1 (`beceb0a`) covers local SQL and authorization tests for characters and dispatches. Community visibility is limited to authenticated members. Phase 3B.2 (`af18847`) added the [deployment preflight](supabase/PREFLIGHT.md), catalog query, ignore rules and two-account acceptance script. The local PostgreSQL 16.16 and PostgREST 16.8 results are recorded there.
+Phase 3B.1 (`beceb0a`) covers local SQL and authorization tests for characters and dispatches. Community visibility is limited to authenticated members. Phase 3B.2 (`af18847`) added the [deployment preflight](supabase/PREFLIGHT.md), catalog query, ignore rules and two-account acceptance script. The earlier PostgreSQL 16.16 and PostgREST 16.8 results used disposable data.
 
 ### Phase 3B.3 · Hosted inspection · 18 December 2026
 
-**NO-GO for production.** Supabase CLI 3.6.0 verified management access to `dqqrpojcdogfrxcygier` with the local credential store available. This resolves the earlier authentication blocker. The CLI identified the shared target as production. No recoverable backup was verified.
+**Historical website inspection, superseded.** Supabase CLI 3.6.0 verified management access to `dqqrpojcdogfrxcygier` with the local credential store available. This resolves the earlier authentication blocker. The CLI identified the shared target as production. No recoverable backup was verified.
 
 | Read-only check | Result |
 | --- | --- |
@@ -105,28 +133,39 @@ Phase 3B.1 (`beceb0a`) covers local SQL and authorization tests for characters a
 | History and preview | `supabase_migrations.schema_migrations` was absent and the CLI listed no remote versions. This cannot rule out manual changes. Both local SHA-256 hashes matched the preflight. The hosted dry run listed only `20261217002320_characters.sql` followed by `20261217002321_dispatches.sql`, with no roles or seeds and Vault skipped. |
 | Recovery | `backups list` returned an empty list and no physical recovery window. WAL-G was enabled and point-in-time recovery was disabled. No successful backup timestamp, retention period or tested restore was established. |
 
-The verified preview command was `npx supabase@3.6.0 db push --remote=dqqrpojcdogfrxcygier --skip-vault --dry-run`. No migration, remote setting change, user data upload or hosted acceptance write occurred.
+This historical preview is retired. Never repeat it against the website. No migration, remote setting change, user data upload or hosted acceptance write occurred.
 
 Node 24 passed all 22 tests. Expo lint, TypeScript and Expo Doctor (20/20) passed. The hosted acceptance script was syntax-checked only. No new bundle, browser or physical device checks were run.
 
 ### Phase 3B.4 · Recovery review · 20 December 2026
 
-**NO-GO.** Started at clean `33e5f99`, which already recorded Phase 3B.3. CLI 3.6.0 still had management access. The shared project is on Free. The backup listing returned no entries or physical recovery window. PITR was off. No usable recovery point or retention period is established.
+**Historical website recovery review, superseded.** Started at clean `33e5f99`, which already recorded Phase 3B.3. CLI 3.6.0 still had management access. The shared project is on Free. The backup listing returned no entries or physical recovery window. PITR was off. No usable recovery point or retention period is established.
 
-Read-only presence checks confirmed Auth users and identities. The website uses shared Auth. Storage buckets, objects, Vault entries and MFA factors returned no rows in those checks. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). The earlier PostgreSQL 16 synthetic restore does not establish recovery of hosted PostgreSQL 17.6 or Auth.
+Read-only presence checks confirmed Auth users and identities. The old mobile build used website Auth. Storage buckets, objects, Vault entries and MFA factors returned no rows in those checks. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). The earlier PostgreSQL 16 synthetic restore does not establish recovery of hosted PostgreSQL 17.6 or Auth.
 
 Expo lint and TypeScript passed. This documentation-only review reused the previous 22/22 application tests and 20/20 Doctor results. No new mock, browser, bundle, live sign-in or physical device tests were run.
 
 ### Phase 3B.5 · Local recovery rehearsal and repository · 23 December 2026
 
-**Production remains on hold.** Started at clean `4188ceb`, one commit ahead of the local tracking ref. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). No production connection, export, deployment, API change or hosted acceptance test today. The website and existing collections are unchanged.
+**Historical rehearsal.** Started at clean `4188ceb`, one commit ahead of the local tracking ref. Both migration hashes still match the [preflight](supabase/PREFLIGHT.md). That rehearsal used no production connection, export, deployment, API change or hosted acceptance test. The website and existing collections are unchanged.
 
 - **Host.** About 713 GiB free under home and 45 GiB in temporary storage. The 7.5 GiB machine reached full swap. No GnuPG recipient was available. Encrypted scratch space, protected swap, network isolation and a matching managed restore environment remain unverified. Temporary tools allowed small sequential tests.
 - **Local services.** [Synthetic rehearsal](supabase/README.md#reproduce-the-local-checks) passed on PostgreSQL 17.12 with GnuPG 2.4.4. Restored a populated social archive and checked author links and privacy. Separately restored encrypted Auth data on Supabase Auth 2.200.0 with a fresh signing key. User and identity links, confirmation, password hash and session and refresh-token counts matched. Both migrations applied against restored Auth. Original synthetic password login and user verification passed. Transactional reversal checks covered the first migration alone and both together, rejecting populated tables and unexpected dependencies. Hosted versions, project settings, migration history and website sessions remain untested.
 - **Repository.** [Character and dispatch operations](src/services/social.ts) passed through PostgREST 16.8 with two synthetic members. Private creation, separate publication, denied cross-account changes, current authors, chronological paging and hiding published posts with their author passed. No app wiring, uploads, imports or owner lookup. Before integration, provide a verified account-bound client and abort on scope changes. Listing all owned characters still needs a reviewed database operation.
 - **Automated and mock checks.** Node 24.14.0 passed 28 tests including six new repository tests. Expo lint and TypeScript passed. Expo Doctor passed 19/20 and requested SDK 58 patches for Expo, @expo/ui, expo-linking, expo-router and expo-splash-screen. Dependencies unchanged. No new browser, bundle, live service or physical device checks.
 
-**Next step.** Verify protected storage, key custody, isolation and recovery targets with Joy, then request approval for one [encrypted production capture and isolated rehearsal](supabase/RECOVERY.md). Confirm website sign-in on the isolated copy. After recovery acceptance, coordinate migration ownership and staging, refresh the hosted preview and request separate migration approval. Data API exposure and hosted two-account writes require their own approval.
+### Phase 3B.6 · Independent mobile beta · 23 December 2026
+
+The shared-project recovery and deployment proposals are retired. The new mobile project had no existing application relations, users, identities or Storage data during the read-only inspection. The ignored environment was switched to its verified public configuration. The dry run listed exactly the two reviewed migrations. No hosted changes were made by the preflight.
+
+| Current evidence | Outcome |
+| --- | --- |
+| Local and simulated | Node 24 passed all 28 tests including rejecting the previous project. Expo lint and TypeScript passed. Doctor passed 19/20 with the same five patch recommendations. A temporary local PostgREST harness exercised the updated hosted suite’s authorization and cleanup checks using two synthetic identities. |
+| Live mobile service | Verified the public Auth endpoint, management identity, empty database counts, history and API settings. No live login or hosted RLS writes. The configuration preview changed only the proposed exposed schema list. |
+| Bundles | Sequential single-worker Android and iOS Hermes exports and web export passed. All contained the expected mobile URL and publishable value and omitted the previous project reference. |
+| Browser and devices | No new interactive browser check or physical Android or iOS test. The prior Samsung result applies only to the historical configuration. |
+
+The approved rollout and verification are recorded in [Phase 3B.7 and Phase 4](#phase-3b7-and-phase-4).
 
 ### Later work
 

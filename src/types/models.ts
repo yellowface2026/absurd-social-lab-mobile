@@ -17,6 +17,7 @@ export type Persona = Omit<CharacterInput, 'tags'> & {
   id: string;
   createdAt: string;
   estimatedDate?: boolean;
+  visibility?: 'private' | 'community';
   species: string;
   currentForm: string;
   currentState: string;

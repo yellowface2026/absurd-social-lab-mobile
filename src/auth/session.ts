@@ -9,6 +9,7 @@ export function watchSession(auth: SessionClient, publish: (state: AuthState) =>
   let revision = 0;
   let closed = false;
   let verifiedId: string | undefined;
+  let verifiedToken: string | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let deadline = 0;
 
@@ -16,6 +17,7 @@ export function watchSession(auth: SessionClient, publish: (state: AuthState) =>
     clearTimeout(expiry);
     deadline = 0;
     verifiedId = undefined;
+    verifiedToken = undefined;
     publish({ status });
   }
 
@@ -36,6 +38,7 @@ export function watchSession(auth: SessionClient, publish: (state: AuthState) =>
       if (error || !user || user.id !== session.user?.id ||
         !/^[a-f0-9-]{36}$/i.test(user.id) || expires <= Date.now()) return reset('blocked');
       verifiedId = user.id;
+      verifiedToken = session.access_token;
       clearTimeout(expiry);
       deadline = expires;
       expiry = setTimeout(checkExpiry, Math.min(expires - Date.now(), 2_147_483_647));
@@ -77,8 +80,16 @@ export function watchSession(auth: SessionClient, publish: (state: AuthState) =>
 
   return {
     checkExpiry,
+    // A query queued by A must never borrow the next account's session.
+    tokenFor(id: string) {
+      if (closed || id !== verifiedId || !verifiedToken || Date.now() >= deadline) {
+        throw new Error('Verification required');
+      }
+      return verifiedToken;
+    },
     stop() {
       closed = true;
+      verifiedToken = undefined;
       revision++;
       clearTimeout(expiry);
       subscription.unsubscribe();

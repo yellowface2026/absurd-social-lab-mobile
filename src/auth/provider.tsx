@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { config, getClient } from './client';
+import { config, getClient, memberClient } from './client';
 import { confirmationUrl, preparePKCE } from './pkce';
 import { accessFor, accountScope, authMessage, registrationResult, type AuthState } from './policy';
 import { watchSession } from './session';
@@ -41,6 +41,7 @@ async function signOut() {
 function useAuthState() {
   const [state, setState] = useState<AuthState>({ status: config ? 'loading' : 'signedOut' });
   const [guest, setGuest] = useState(!config);
+  const verified = useRef<ReturnType<typeof watchSession> | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ function useAuthState() {
       if (next.status === 'signedIn') setGuest(false);
       setState(next);
     });
+    verified.current = watcher;
     const onActive = () => {
       watcher.checkExpiry();
       if (Platform.OS !== 'web') void auth.startAutoRefresh();
@@ -62,6 +64,7 @@ function useAuthState() {
     });
     if (AppState.currentState === 'active') onActive();
     return () => {
+      verified.current = null;
       watcher.stop();
       subscription.remove();
       if (Platform.OS !== 'web') void auth.stopAutoRefresh();
@@ -69,7 +72,15 @@ function useAuthState() {
   }, [attempt]);
 
   const account = state.status === 'signedIn' ? state.account : undefined;
+  const accountId = account?.id;
+  const openMemberClient = useCallback(() => {
+    const watcher = verified.current;
+    if (!accountId || !watcher) throw new Error('Account unavailable');
+    return memberClient(async () => watcher.tokenFor(accountId));
+  }, [accountId]);
+
   return {
+    openMemberClient,
     status: state.status, account, configured: !!config, access: accessFor(state, guest),
     scope: account && config ? accountScope(config.project, account.id) : 'guest',
     enterGuest: () => setGuest(true),

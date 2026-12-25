@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
-PROJECT = "dqqrpojcdogfrxcygier"
+PROJECT = "oqmigiosrpxesyonafgv"
 ORIGIN = f"https://{PROJECT}.supabase.co"
 FIELDS = {
     "characters": "id,display_name,introduction,attributes,portrait_path,visibility,created_at,updated_at",
@@ -127,22 +127,65 @@ class Suite:
               and not self.rows(who, "dispatches", character_id=cid), "Cascade incomplete")
         del self.characters[who]
 
+    def owned_ids(self, who):
+        status, ids = self.request(who, "POST", "/rest/v1/rpc/my_character_ids", {},
+                                   {"Content-Profile": "asl_social"})
+        check(status == 200 and isinstance(ids, list)
+              and all(isinstance(uid, str) and str(UUID(uid)) == uid for uid in ids)
+              and len(ids) == len(set(ids)), "Unexpected owner list response")
+        return set(ids)
+
+    def verify_ownership(self, original):
+        for who, other in (("A", "B"), ("B", "A")):
+            check(self.owned_ids(who) == original[who] | {self.characters[who][0]},
+                  "Owner list disclosed another account or omitted the caller")
+            status, error = self.request(who, "POST", "/rest/v1/rpc/my_character_ids",
+                                         {"owner_id": self.users[other]}, {"Content-Profile": "asl_social"})
+            check(status == 404 and error.get("code") == "PGRST202", "Unexpected account argument accepted")
+
     def exercise(self):
         for who in ("A", "B"):
             self.login(who)
         check(self.users["A"] != self.users["B"], "Two distinct test accounts required")
+        status, _ = self.request(None, "POST", "/rest/v1/rpc/my_character_ids", {},
+                                 {"Content-Profile": "asl_social"})
+        check(status in (401, 403), "Anonymous owner lookup was not denied")
+        original = {who: self.owned_ids(who) for who in ("A", "B")}
+        check(original["A"].isdisjoint(original["B"]), "Account character lists overlap")
         self.create_pair("A")
         self.create_pair("B")
+        self.verify_ownership(original)
+        pairs = (("A", "B"), ("B", "A"))
+        for owner, reader in pairs:
+            cid, _ = self.characters[owner]
+            post = self.posts[owner]
+            for table, uid in (("characters", cid), ("dispatches", post)):
+                previous_row, = self.rows(owner, table, id=uid)
+                check(not self.rows(reader, table, id=uid), "Private record visible")
+                status, result = self.rest(reader, table, "PATCH", {"visibility": "community"}, id=uid)
+                check((status == 200 and result == []) or
+                      (status == 403 and result.get("code") == "42501"), "Private edit succeeded")
+                check(self.rows(owner, table, id=uid) == [previous_row], "Private record changed")
+            author, = self.rows(owner, "characters", "PATCH",
+                                {"visibility": "community", "introduction": "Beta"}, id=cid)
+            check(author["visibility"] == "community" and author["introduction"] == "Beta",
+                  "Owner edit failed")
+            check(not self.rows(reader, "dispatches", id=post), "Private dispatch visible on public author")
+            row, = self.rows(owner, "dispatches", "PATCH", {"visibility": "community"}, id=post)
+            check(row["visibility"] == "community", "Dispatch publication failed")
+        for owner, reader in pairs:
+            cid, name = self.characters[owner]
+            row, = self.rows(reader, "dispatches", id=self.posts[owner], visibility="community")
+            check(row["content"] == name and row["character_id"] == cid, "Community dispatch missing")
+            author, = self.rows(reader, "characters", id=cid, visibility="community")
+            check(author["display_name"] == name, "Community author missing")
+        self.verify_ownership(original)
+        print("PASS caller-only private and shared IDs, anonymous denial and no account argument")
+        print("PASS both directions: private reads and edits denied, published posts and authors visible")
         a, name = self.characters["A"]
         b, _ = self.characters["B"]
         post = self.posts["A"]
-        check(not self.rows("B", "characters", id=a), "Private character visible")
-        published, = self.rows("A", "characters", "PATCH", {"visibility": "community"}, id=a)
-        check(published["visibility"] == "community", "Character publication failed")
-        check(not self.rows("B", "dispatches", id=post), "Private dispatch visible on public author")
-        print("PASS private dispatch hidden even with a published author")
-        published, = self.rows("A", "dispatches", "PATCH", {"visibility": "community"}, id=post)
-        check(published["visibility"] == "community", "Dispatch publication failed")
+        published, = self.rows("A", "dispatches", id=post)
         for table, uid in (("characters", a), ("dispatches", post)):
             record, = self.rows("B", table, id=uid)
             check(record["visibility"] == "community" and record["id"] == uid, "Community read failed")
@@ -156,8 +199,18 @@ class Suite:
                   (status == 403 and result.get("code") == "42501"), "Cross-account edit succeeded")
             status, error = self.rest("B", table, "PATCH", {"owner_id": self.users["B"]}, id=uid)
             check(status == 403 and error.get("code") == "42501", "Ownership change not denied")
-            check(self.rows("A", table, id=uid) == [record], "Denied edit changed the row")
-        print("PASS community reads, protected owner columns, guest denial and cross-account edits")
+            status, result = self.rest("B", table, "DELETE", id=uid)
+            check((status == 200 and result == []) or
+                  (status == 403 and result.get("code") == "42501"), "Cross-account delete succeeded")
+            check(self.rows("A", table, id=uid) == [record], "Denied operation changed the row")
+        print("PASS community reads, protected owner columns, guest denial and cross-account edits/deletes")
+        status, error = self.rest("A", "dispatches", "PATCH", {"character_id": b}, id=post)
+        check(status == 403 and error.get("code") == "42501", "Reparenting not denied")
+        self.rows("A", "characters", "PATCH", {"visibility": "private"}, id=a)
+        check(not self.rows("B", "characters", id=a) and not self.rows("B", "dispatches", id=post),
+              "Hidden parent or dispatch still visible")
+        check(self.rows("A", "dispatches", id=post) == [published], "Hidden dispatch changed")
+        print("PASS immutable author and withdrawal of community access")
         status, error = self.rest("B", "characters", "PATCH", {"portrait_path": "qa.jpg"}, id=b)
         check(status == 403 and error.get("code") == "42501", "Portrait mutation not denied")
         status, error = self.rest("B", "dispatches", "POST", {"character_id": a, "content": name})
@@ -173,6 +226,7 @@ class Suite:
               and other_post == self.rows("B", "dispatches", id=self.posts["B"]),
               "Deleting A affected B")
         self.remove_pair("B")
+        check(all(self.owned_ids(who) == ids for who, ids in original.items()), "Owner list cleanup failed")
         print("PASS deletion isolation and cleanup")
 
     def finish(self):

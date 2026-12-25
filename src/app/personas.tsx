@@ -5,14 +5,17 @@ import { CharacterProfile } from '@/components/character-profile';
 import { DispatchCard } from '@/components/dispatch-card';
 import { PersonaForm } from '@/components/persona-form';
 import { Portrait } from '@/components/portrait';
-import { NavigationLink, Paragraph, Screen } from '@/components/screen';
+import { Action, NavigationLink, Paragraph, Screen } from '@/components/screen';
+import { Visibility } from '@/components/visibility';
+import { useCharacterPosts } from '@/hooks/use-dispatch-pages';
 import { useLab } from '@/services/lab';
 import { useLabTheme } from '@/theme/provider';
 
 export default function Personas() {
-  const { personas, active, selectPersona, statuses } = useLab();
+  const { personas, active, selectPersona, statuses, cloud } = useLab();
   const { styles } = useLabTheme();
   const [mode, setMode] = useState<'profile' | 'switch' | 'add' | 'edit'>('profile');
+  const history = useCharacterPosts(cloud?.repo, active?.id);
   const close = () => setMode('profile');
 
   if (!active || mode === 'add' || mode === 'edit') {
@@ -25,7 +28,7 @@ export default function Personas() {
   return <FlatList
     key={active.id}
     contentContainerStyle={styles.screen}
-    data={statuses.filter(s => s.personaId === active.id)}
+    data={cloud ? history.posts : statuses.filter(s => s.personaId === active.id)}
     ListHeaderComponent={
       <View style={styles.profile}>
         <View style={styles.controls}>
@@ -46,13 +49,24 @@ export default function Personas() {
           </Pressable>
         ))}
         <CharacterProfile character={active} onEdit={() => setMode('edit')} />
+        {cloud && <Visibility character={active} />}
         <View style={styles.controls}>
           <Text accessibilityRole="header" style={styles.subtitle}>Dispatches</Text>
           <NavigationLink href="/create">Write a dispatch</NavigationLink>
         </View>
       </View>
     }
-    ListEmptyComponent={<Paragraph>No dispatches from this character yet.</Paragraph>}
-    renderItem={({ item }) => <DispatchCard item={item} />}
+    ListEmptyComponent={cloud && history.status !== 'ready'
+      ? history.status === 'failed' ? <Action onPress={history.refresh}>Could not load dispatches. Retry</Action>
+        : <Paragraph>Loading dispatches…</Paragraph>
+      : <Paragraph>No dispatches from this character yet.</Paragraph>}
+    ListFooterComponent={cloud && history.next
+      ? <Action onPress={history.more} disabled={history.status === 'loading'}>
+        {history.status === 'failed' ? 'Could not load older dispatches. Retry' : 'Load older dispatches'}
+      </Action> : undefined}
+    renderItem={({ item }) => <View style={styles.section}>
+      <DispatchCard item={item} />
+      {cloud && <Visibility character={active} post={item} onChanged={history.refresh} />}
+    </View>}
   />;
 }

@@ -109,3 +109,122 @@ test('unavailable rows, unexpected columns and raw database errors fail closed',
   await assert.rejects(repo.setCharacterVisibility(id(1), 'community'), { message: 'Social request failed' });
   assert.deepEqual(calls[2].body, { visibility: 'community' });
 });
+
+test('fresh install recovers only caller IDs and loads private and community profiles under RLS', async () => {
+  const privateRow = { ...author, id: id(2), visibility: 'private' };
+  const { repo, calls } = fixture([id(1), id(2)], [privateRow, author], [post(3)]);
+  const result = await repo.myCharacters();
+  assert.deepEqual(result.map(c => c.id).sort(), [id(1), id(2)]);
+  assert.equal(calls[0].pathname, '/rest/v1/rpc/my_character_ids');
+  assert.equal(calls[0].schema, 'asl_social');
+  assert.deepEqual(calls[0].body, {});
+  assert.equal(calls[0].params.size, 0);
+  assert.equal(calls[1].params.get('id'), 'in.(' + id(1) + ',' + id(2) + ')');
+  assert.doesNotMatch(calls[1].params.get('select'), /owner|email|\*/);
+  await repo.characterPosts(id(1));
+  assert.equal(calls[2].params.get('character_id'), 'eq.' + id(1));
+  assert.equal(calls[2].params.get('order'), 'created_at.desc,id.desc');
+});
+
+test('owner lookup fails closed on malformed IDs, wrong rows and account changes', async () => {
+  const empty = fixture([]);
+  assert.deepEqual(await empty.repo.myCharacters(), []);
+  assert.equal(empty.calls.length, 1);
+  for (const response of [['slug'], [{ id: id(1), owner_id: id(3) }], null]) {
+    const bad = fixture(response);
+    await assert.rejects(bad.repo.myCharacters());
+    assert.equal(bad.calls.length, 1);
+  }
+  await assert.rejects(fixture([id(2)], [author]).repo.myCharacters(), /Invalid social data/);
+  const stale = fixture(lifetime => {
+    lifetime.abort();
+    return Response.json([id(1)]);
+  });
+  await assert.rejects(stale.repo.myCharacters(), /Account changed/);
+  assert.equal(stale.calls.length, 1);
+});
+
+test('owner lookup batches larger collections without dropping a later page', async () => {
+  const ids = Array.from({ length: 51 }, (_, n) => id(n + 1));
+  const rows = ids.map(id => ({ ...author, id }));
+  const { repo, calls } = fixture(ids, rows.slice(0, 50), rows.slice(50));
+  assert.equal((await repo.myCharacters()).length, 51);
+  assert.equal(calls[2].params.get('id'), 'in.(' + id(51) + ')');
+});
+
+test('cloud preferences restore on the same account only and never touch prior guest or account data', async () => {
+  const { cloudPreferences } = await import('../src/services/cloud.ts');
+  const values = new Map([['absurd-social-lab/local', 'guest'], ['absurd-social-lab/accounts/test.invalid-' + id(1), 'prior']]);
+  const storage = {
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+  };
+  const open = n => cloudPreferences(storage, 'test.invalid-' + id(n), [{ id: 'sunflower-yellow' }, { id: 'jungle-green' }]);
+  const a = open(1);
+  assert.throws(() => a.save({}));
+  const empty = await a.load();
+  const data = { activeId: id(4), themeId: 'jungle-green' };
+  await Promise.all([a.save(empty), a.save({ ...data, personas: ['private'] })]);
+  assert.deepEqual(await open(1).load(), data);
+  assert.deepEqual(await open(2).load(), empty);
+  assert.equal(values.get('absurd-social-lab/local'), 'guest');
+  assert.equal(values.get('absurd-social-lab/accounts/test.invalid-' + id(1)), 'prior');
+  const key = 'absurd-social-lab/cloud/test.invalid-' + id(1);
+  assert.deepEqual(JSON.parse(values.get(key)), { version: 2, ...data });
+  const legacy = JSON.stringify({ version: 1, ...data, ids: [id(7)] });
+  values.set(key, legacy);
+  const upgrade = open(1);
+  assert.deepEqual(await upgrade.load(), data);
+  await upgrade.save(data);
+  assert.equal(values.get(key), legacy);
+  await upgrade.save({ ...data, activeId: id(5) });
+  assert.deepEqual(JSON.parse(values.get(key)), { version: 2, ...data, activeId: id(5) });
+  values.set(key, '{"version":3}');
+  const bad = open(1);
+  await assert.rejects(bad.load());
+  assert.throws(() => bad.save(data));
+  assert.equal(values.get(key), '{"version":3}');
+});
+
+test('cloud editor whitelists text fields, clears optional values and preserves IDs and visibility', async () => {
+  const { asPersona, characterFields } = await import('../src/services/cloud.ts');
+  assert.deepEqual(characterFields({ name: ' Tea ', tags: 'red, blue', photo: 'old.jpg', email: 'private' }),
+    { display_name: 'Tea', attributes: { tags: ['red','blue'] }, introduction: null });
+  assert.deepEqual(characterFields({ name: 'Tea', species: ' ', tags: '' }),
+    { display_name: 'Tea', attributes: null, introduction: null });
+  const result = asPersona(author);
+  assert.equal(result.visibility, 'community');
+  assert.equal(result.id, author.id);
+  assert.equal(result.name, author.display_name);
+});
+
+test('private drafts, explicit publication and failure after insert never create a second post', async () => {
+  const { saveDispatch } = await import('../src/services/cloud.ts');
+  const draft = { ...post(3), visibility: 'private' };
+  const privateAuthor = { ...author, visibility: 'private' };
+  const { repo, calls } = fixture([draft], [draft], [post(3)], [draft], []);
+  await assert.rejects(saveDispatch(repo, privateAuthor, 'X', '', true));
+  assert.equal(calls.length, 0);
+  assert.equal(await saveDispatch(repo, privateAuthor, ' Private ', '', false), 'private');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body, { character_id: author.id, content: 'Private', mood: null });
+  assert.equal(await saveDispatch(repo, author, 'Published', ' curious ', true), 'community');
+  assert.equal(calls[1].body.mood, 'curious');
+  assert.deepEqual(calls[2].body, { visibility: 'community' });
+  assert.equal(await saveDispatch(repo, author, 'Uncertain', '', true), 'check-profile');
+  assert.equal(calls.length, 5);
+  assert.equal(calls[4].params.get('id'), 'eq.' + draft.id);
+});
+
+test('profile pages older private dispatches without changing the owner or feed query', async () => {
+  const drafts = Array.from({ length: 31 }, (_, i) => ({ ...post(40 - i), visibility: 'private' }));
+  const { repo, calls } = fixture(drafts, drafts.slice(30));
+  const first = await repo.characterPosts(id(1));
+  assert.equal(first.page.length, 30);
+  assert.deepEqual(first.next, { created_at: date, id: id(11) });
+  const last = await repo.characterPosts(id(1), first.next);
+  assert.equal(last.page[0].id, id(10));
+  assert.equal(last.next, null);
+  assert.equal(calls[1].params.get('character_id'), 'eq.' + id(1));
+  assert.equal(calls[1].params.get('visibility'), null);
+});

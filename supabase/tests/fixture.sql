@@ -18,7 +18,8 @@ create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb
 $$;
 create function auth.uid() returns uuid language sql stable as $$
-  select (auth.jwt() ->> 'sub')::uuid
+  -- Match the hosted helper, which reads claims without nested auth lookups.
+  select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
 $$;
 grant usage on schema auth to authenticated, anon;
 

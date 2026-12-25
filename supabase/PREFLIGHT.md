@@ -1,84 +1,62 @@
-# Phase 3B deployment preflight
+# Independent mobile deployment
 
-**NO-GO · 23 December 2026.** The [local rehearsal](../ROADMAP.md#phase-3b5--local-recovery-rehearsal-and-repository--23-december-2026) passed with synthetic accounts. Both migration hashes still match. The [18 December hosted preview](../ROADMAP.md#phase-3b3--hosted-inspection--18-december-2026) is historical. The shared project still needs a verified [production recovery point](RECOVERY.md), website owner coordination, approved staging and a fresh preflight before deployment approval.
+**23 December 2026 · Phase 3B.7 deployed and hosted authorization passed.** The only target is [absurd-social-lab-mobile](https://supabase.com/dashboard/project/oqmigiosrpxesyonafgv), reference `oqmigiosrpxesyonafgv`, eu-west-1. The CLI labels its main environment production. The website project is permanently excluded. No production exports, account transfers, paid upgrades, website checks or shared history.
 
-## Phase 3B.2 review · 17 December 2026
+## Applied state
 
-**Hold deployment.** The target is `dqqrpojcdogfrxcygier`. The app and website point to this project. A read-only Auth settings request returned HTTP 200 with a matching project reference header. No management connection was available. CLI 3.6.0 reported `AccessTokenRequiredError` on the hosted preview. There is no hosted migration plan to approve yet.
+The operator disabled public signup, verified password login remained enabled and confirmation required, then applied the first two hash-checked files below. Local and hosted versions matched. A catalog audit confirmed both RLS flags, the restrictive members-only policies, selected column grants only for authenticated members, no protected owner column access, no anonymous access, no client usage of `asl_private` and no social publications. The API now exposes `public, graphql_public, asl_social` in that order. The extra search path remains `public, extensions`.
 
-## Evidence and risk
+Two disposable confirmed accounts passed password login and the hosted suite using ordinary member tokens. Each could read the other’s published author and dispatch. Private reads and edits failed in both directions. Anonymous reads, owner projections, ownership changes, reparenting, foreign posting, cross-account edits and deletes and portrait mutation were denied. Hiding an author withdrew the post. Cleanup left zero test users, identities, sessions, characters and dispatches. Do not rerun deployment or test writes without approval.
 
-| Area | Finding |
+The separately approved Phase 4 dry run listed only the third migration. After deployment, all three versions matched. The hosted catalog confirmed zero arguments and UUID array results for both functions. The API wrapper is invoker-only. Its private helper has a dedicated non-login owner with no RLS bypass, no schema CREATE and SELECT on just the two required columns. Neither client role has membership in that role. The API schema list did not change. Both hosted members received exactly their own IDs before and after publication. Anonymous requests and attempts to pass the other member’s account ID failed.
+
+## Evidence before first deployment
+
+| Check | Result |
 | --- | --- |
-| Foundation | Local commit `beceb0a` contains only the two migrations, their local tests and the foundation README. The reviewed SQL is unchanged. No embedded keys, existing website table references, drops, resets, grants to anonymous clients or privileged functions were found in the migrations. The test fixtures are restricted to a disposable database. |
-| Compatibility | PostgreSQL 16.16 applied both migrations separately. Local RLS, validation, account isolation, cascades and database restore passed. Test identities and Auth helpers were synthetic. No live database authorization or mobile integration was tested. |
-| Website | No migration directory or SQL files were found in the sibling checkout. That leaves hosted history and actual table use unknown. Separate schemas reduce name conflicts. Existing policies, role inheritance, DDL hooks, custom token hooks, publications, Auth deletion, backups and outages can still affect both apps. |
-| Hosted inventory | Existing schemas, website relations, server version, role memberships, grants, exposed schemas, history, unused timestamps, backup coverage and recovery window remain unknown. The absence of a local history or a missing API route cannot establish a clean project. |
-| Account boundaries | Both migrations enable RLS. Restrictive member policies require a subject and an explicit false [anonymous claim](https://supabase.com/docs/guides/auth/jwt-fields). Ordinary anonymous-key access lacks schema usage. Verify actual signed-in tokens and inherited permissions before release. Archiving or deleting an Auth user affects both products. Hard deletion cascades through mobile characters and dispatches. |
-| Ownership | The account comes from Auth. A composite foreign key requires dispatch and character ownership to match. Neither owner IDs, authorship, timestamps nor portrait paths can be reassigned by clients. Portrait paths must be null. Both internal functions run with invoker rights and an empty search path. The validator has a narrow EXECUTE grant for the table check. Its schema has no client USAGE. |
-| Column privacy | The tables revoke broad client grants and list allowed columns explicitly. RLS controls rows. Inherited table SELECT would defeat [column-level restrictions](https://supabase.com/docs/guides/database/postgres/column-level-security). Audit effective column privileges, grants to parent roles, views, callable functions and replication paths. Do not expose an alternate account lookup. |
-| Shared project decision | Keep the existing identity source if the checks below pass. If grants, change ownership, incompatible history or recovery requirements cannot be separated safely, prefer an isolated staging project or branch with approval. A second permanent project introduces distinct identities and sessions and requires a separate identity plan. No new project has been created. |
+| Identity | Management listing matched the name, ref, creation date and healthy state. A GET to the mobile Auth settings endpoint with the project's publishable key returned 200 and a matching project reference header. The ignored mobile environment and CLI link now point here. Always pass the reference explicitly. |
+| Database | PostgreSQL 17.12. Read-only inspection found zero Auth users, identities, sessions, refresh tokens and MFA factors. Zero Storage buckets and objects, Realtime messages, large objects and Vault secrets. No RLS-filtered source tables. Only managed schemas and an empty public schema, no public routines, social namespaces or migration history. Platform tables are expected. |
+| Permissions | The migration role `postgres` can create schemas and reference the Auth UUID primary key. UUID generation, `auth.uid()` and `auth.jwt()` exist. Both client roles lack superuser, RLS bypass, memberships, database CREATE and Auth user reads. Six DDL hooks, no all-table publication or custom Auth user triggers. Recheck effective permissions after DDL. |
+| Data API | Enabled. Exposed schemas in order are `public, graphql_public`. Extra search path is `public, extensions`. No social schemas in either. A read-only configuration diff with the proposed list showed exactly one declared change, appending `asl_social`. |
+| Auth | Email enabled, confirmation required, registration open and no additional redirect URLs. Registration was disabled during deployment. A published row is visible to every permanent signed-in member. |
+| Preview | Supabase CLI 3.6.0 listed no applied versions. The remote dry run listed exactly the first two files below, no seeds or roles, Vault skipped. The isolated PostgreSQL 17.12, PostgREST 16.8 and synthetic Auth rehearsals passed at checkpoint `b12f20e`. |
 
-### Local REST findings
+## Initial checks for historical reference
 
-An isolated PostgREST 16.8 server used a non-inheriting gateway and synthetic claims on local PostgreSQL. Account B could read A's two community rows with explicit safe projections. Private rows were hidden. Direct, wildcard and aliased owner reads returned HTTP 403 (42501) on both tables. Signed-out requests returned 401. B's updates returned zero rows and inserting through A's character returned 409 (23503). SQL tests also denied owner filters, joins, whole-row JSON and RETURNING.
+Run from the mobile root with authenticated CLI access. Sign in privately if necessary. Keep tokens, keys, credentials and links out of logs. For the first deployment only, require zero counts, an empty RLS-filtered list, no custom application relations and absent social schemas and history in [check-empty.sql](check-empty.sql). Stop on any discrepancy. Review [catalog permissions](preflight.sql) on this same project. Never run fixture SQL remotely.
 
-**Feed constraint.** Both `dispatches?select=id,characters(owner_id)` and `dispatches?select=id,characters(display_name)` returned 403. The composite relationship needs the hidden column for its join. An embedded denial alone does not demonstrate column privacy. Keep explicit direct owner checks. Two separate local REST requests with the full allowed projections returned 200 and resolved the correct author. For the future feed fetch dispatches and then the distinct characters by public character ID in one batched second request. Apply community filters on both and omit rows whose author is no longer visible. Do not widen grants. Verify hosted behavior during acceptance.
-
-## Operator checks before any deployment
-
-1. Open the [target dashboard](https://supabase.com/dashboard/project/dqqrpojcdogfrxcygier). Confirm project reference and environment with the website owner. In **SQL Editor → New query**, run only [preflight.sql](preflight.sql). It starts a read-only transaction, lists catalog metadata and ends with rollback. It was checked before and after the local migrations. Never run files under `tests/` in SQL Editor. Keep output private.
-2. Check both schema existence flags are false. Identify every website schema, table and view with the owner. Confirm PostgreSQL compatibility with the tested version, `auth.users(id)`, `auth.uid()`, `auth.jwt()`, UUID support and migration role privileges. Check that `anon` and `authenticated` exist without superuser, owner or BYPASSRLS powers. Inspect role inheritance, default grants, DDL triggers and any all-table publications. Review any exposed routines or views that can read protected columns. Stop on any collision or unexpected access. A role missing from the result is not a pass.
-3. In **Database → Backups**, record the last successful recoverable backup, retention, recovery owner and restore procedure. Check **Point in Time** availability and earliest/latest restorable times. Verify recovery in an approved isolated environment. If managed backups are unavailable, require a current verified encrypted logical backup with scope and restore instructions before proceeding. [Database backups](https://supabase.com/docs/guides/platform/backups) do not restore Storage object bytes. Preserve website assets separately.
-4. In **Integrations → Data API → Settings**, record the enabled state, **Exposed schemas** and extra search path. Confirm neither new schema is listed. Do not change settings during preflight. Review project-specific policy hooks and effective API grants.
-5. From a checkout containing the coordinated migration history and reviewed files, use a trusted interactive terminal. No global CLI was found here. A temporary installation verified CLI 3.6.0 and its help. These commands pin that version. Complete login in the browser or local terminal only. Do not paste credentials into chat or put them in the command line.
-
-```bash
-export PROJECT_REF=dqqrpojcdogfrxcygier
-npx supabase@3.6.0 --version
-npx supabase@3.6.0 login
-npx supabase@3.6.0 backups list --remote="$PROJECT_REF"
-npx supabase@3.6.0 migration list --remote="$PROJECT_REF"
-npx supabase@3.6.0 db push --remote="$PROJECT_REF" --skip-vault --dry-run
+```sh
+npx supabase@3.6.0 db query --remote=oqmigiosrpxesyonafgv --read-only --file supabase/check-empty.sql
+sha256sum supabase/migrations/*.sql
+npx supabase@3.6.0 migration list --remote=oqmigiosrpxesyonafgv
+npx supabase@3.6.0 db push --remote=oqmigiosrpxesyonafgv --skip-vault --dry-run
 ```
-
-Compare every applied version to the canonical migration files. If shared history is absent from this checkout, obtain it from the project owner. Do not use history repair, reset, forced inclusion or a manual SQL deployment. If the hosted project uses a different migration system, agree on a single deployment authority first.
-
-**Expected pending set, confirmed only against an empty disposable local history.** No roles or seeds were listed. Vault updates were skipped.
 
 | Order | File | SHA-256 |
 | --- | --- | --- |
 | 1 | [Characters](migrations/20261217002320_characters.sql) | `0157956d123f500c89de991f49ec13dab4a7289f926d587a3958b0b5a82d038e` |
 | 2 | [Dispatches](migrations/20261217002321_dispatches.sql) | `a9909b28ba206b9ebc822771859f67a752d1637f995a4a7d78bb497a59f35a5c` |
+| 3 | [Caller character IDs](migrations/20261223222000_my_character_ids.sql) | `9fe27ca3f93dcdff1acde8701f997453defdf10022b7756d3856e57244d11630` |
 
-The first file owns both namespaces, the character key and the timestamp trigger function. The second requires all three. Check hashes, target and dry-run output immediately before applying. Require exactly these files in this order. A history difference, name conflict, any extra operation, missing backup or ambiguous target stops the release. Coordinate a single operator and a quiet window. The Auth foreign key may briefly contend with other database operations.
+## Only after explicit approval
 
-## Only after explicit deployment approval
+1. Confirm the target and file set again. Apply using the [migration workflow](https://supabase.com/docs/guides/deployment/database-migrations). Inspect the history after the command. Do not reset, repair history, apply fixtures or bypass failures.
 
-First rehearse with approval on an isolated staging target. For this shared target, repeat the checks above and require approval for this exact project and file set. In a human terminal with automatic confirmation disabled, inspect the CLI's printed plan before confirming. The following commands were **not** run against the project.
+   ```sh
+   unset SUPABASE_YES
+   npx supabase@3.6.0 db push --remote=oqmigiosrpxesyonafgv --skip-vault
+   npx supabase@3.6.0 migration list --remote=oqmigiosrpxesyonafgv
+   ```
 
-```bash
-unset SUPABASE_YES
-npx supabase@3.6.0 db push --remote=dqqrpojcdogfrxcygier --skip-vault
-npx supabase@3.6.0 migration list --remote=dqqrpojcdogfrxcygier
-```
+2. Check both tables have RLS, restrictive member policies and only the [reviewed grants](README.md#access-through-the-data-api). Verify no anonymous access, no table-wide SELECT, no owner column privileges, no client usage of `asl_private` and no social publications. Stop on any broader access.
+3. With authorization for [Data API exposure](https://supabase.com/docs/guides/api/using-custom-schemas), append only `asl_social` to **Data API → Settings → Exposed schemas**. Preserve existing order, defaults and extra search path. Do not copy broad grant examples. Never expose `asl_private`. Verify settings after saving. No other setting changes without approval.
+4. With test-write approval, exercise two distinct confirmed mobile test accounts through normal password login and the publishable key. The authorization and cleanup checks passed with local PostgREST and synthetic identities. Hosted execution passed during Phase 3B.7. The interactive [hosted suite](tests/hosted.py) prompts privately and creates temporary community data. It does not provision accounts.
 
-Check both applied versions and rerun the metadata query. Verify RLS is on both tables, `anon` has no access, and neither client role has SELECT, INSERT or UPDATE on either `owner_id`. Check the policies in **Database → Policies**. PUBLIC and inherited grants must not expand the explicit authenticated column lists. No new views, RPCs or Realtime publications should expose the records.
+   ```sh
+   python3 supabase/tests/hosted.py --approved oqmigiosrpxesyonafgv
+   ```
 
-**Data API exposure requires separate approval.** In **Integrations → Data API → Settings → Exposed schemas**, preserve the original list and order including its default schema. Append only `asl_social`. Never add `asl_private` to exposed schemas or extra search paths. Keep the extra search path, website schemas, Auth settings and website redirects unchanged. If the API is disabled or dashboard defaults would broaden grants, stop. Save only after reviewing the diff. Reopen settings and verify the list. Use `Accept-Profile: asl_social` for reads and `Content-Profile: asl_social` for mutations. Check website sign-in and existing reads before and after with its owner.
+5. Expect disjoint caller ID lists, rejected account arguments, private defaults, hidden drafts, member reads after publication, denied anonymous and cross-account operations, protected owner columns, foreign author denial, hidden posts after withdrawal and isolated cleanup. Check records after denied writes. The suite deletes only exact labeled test pairs and signs out its sessions. Review uncertain results by UUID and marker. No broad deletion. Only remove disposable test accounts when explicitly authorized.
+6. On failure stop the rollout and follow [recovery](RECOVERY.md). Connect the app only after hosted authorization passes. Then test fresh login, new private characters, publication, feed order, account switching and unchanged guest data. Report live, simulated, bundle and device results separately.
 
-**Recovery.** Follow the [migration-specific rollback procedure](RECOVERY.md#migration-specific-rollback). Stop writes, contain exposure and reconcile history with the actual catalog. The procedure distinguishes partial application, confirmed empty tables and existing or uncertain content. A full database restore would also affect the website and Auth.
-
-## Hosted acceptance after separate authorization
-
-[tests/hosted.py](tests/hosted.py) is an opt-in Python 3 suite, syntax-checked only. It is restricted to this exact project and uses the mobile `.env.local` public settings, two normal sign-ins and direct REST requests. It has no privileged connection. Use a private interactive terminal and dedicated confirmed email/password users with no concurrent edits. Sessions may affect other logins under a single-session policy. The temporary published records will be visible to members.
-
-```bash
-python3 supabase/tests/hosted.py --approved dqqrpojcdogfrxcygier
-```
-
-Enter the displayed run marker, then each test email and password at the hidden prompts. No test accounts are created. The suite checks distinct identities, private defaults, B's inability to read A's private dispatch even on a published parent, A's publication and B's read, denial of cross-account edits, ownership changes, posting and portrait mutation, anonymous denial and protected owner projections. It verifies deletion of A's test character and cascade while B's records remain intact. A zero-row write counts as denied only with an unchanged owner reread.
-
-The suite uses unique `ASL-QA-<random>-A/B` labels and deletes only its exact character UUID and matching label after checking linked dispatches. It signs out the test sessions locally. After a timeout, interruption or unexpected result, inspect both labels using those accounts. Check record IDs, timestamps and child rows before any manually approved deletion. Never delete accounts or use a prefix-wide cleanup. Stop on a privacy or authorization failure.
-
-Allow roughly 45–90 minutes for an authorized inspection, dry run and staged verification if access, backups and test accounts are ready. Resolving a shared history mismatch, restore rehearsal or separate environment can take longer. Do not start mobile integration until the hosted acceptance evidence is reviewed.
+The composite author join requires the protected owner column in PostgREST. The [repository](../src/services/social.ts) uses two reads with explicit projections, first a page of dispatches then a batch of distinct authors. Keep community filters on both and omit unavailable authors. Never grant access to owner IDs to simplify a query.

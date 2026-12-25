@@ -1,12 +1,18 @@
 # Phase 3B · Characters and conversations in the cloud
 
-The owner confirmed live email/password login with Supabase on a physical Samsung Android device. All other [manual checks](ROADMAP.md#manual-verification) remain open. Phase 3B.1 covers local database preparation for characters and dispatches. Keep the app's collections local. Remote migrations, application integration and uploads need separate approval. Inspect shared project objects and grants before deployment to avoid collisions with the website.
+Use only the independent mobile project `absurd-social-lab-mobile` (`oqmigiosrpxesyonafgv`). The website, its production database and its Auth accounts are outside this work. Do not connect to, export or migrate them. A new mobile login opens a distinct scope even when an email matches. Keep prior local records and sessions in place.
+
+## Closed beta
+
+[Phase 3B.5](ROADMAP.md#phase-3b5--local-recovery-rehearsal-and-repository--23-december-2026) prepared the cloud repository and verified it on a disposable database. [Preflight](supabase/PREFLIGHT.md) covers the new empty mobile target. Require explicit permission before deployment, API changes and temporary hosted test writes. Phase 3B.7 passed two-account hosted authorization. The signed-in app now uses the mobile database. Guest data remains local. Use login, private character creation, explicit community publication and a chronological feed in the existing screens. Avoid paid services, media uploads, sync and bulk import.
 
 ## What people share
 
 Use Supabase Auth as the only account identity. Skip a public account profile table. People introduce themselves through characters, and publishing one character should not reveal a list of the owner's other characters. Leave account email, credentials, theme and active character out of social records. If preferences later need sync, use a separate owner-only table keyed by user ID.
 
 The audience for published content is signed-in community members. Guests keep their existing local collection. Both characters and dispatches start private. Each requires intentional publication. Making a character private hides its dispatches from others immediately. Show the effect on previously published material before republishing a character. Future replies must respect parent visibility. When blocking is added, a block in either direction must hide both accounts' content from one another across characters. Observation never grants access.
+
+In the current SQL the two visibility values are `private` and `community`. References to public visibility below mean community access by signed-in members only. Accounts are provisioned by an administrator. Public registration is disabled.
 
 ## Minimal relational model
 
@@ -30,13 +36,13 @@ Resolve each author's current name and photo by character ID. Query the shared f
 | `blocks` | Private composite key `(blocker_id, blocked_id)`, both Auth user FKs with cascade, creation time, reverse index and no self-block. Resolve the target from a character on the server. Only the blocker manages their list through an owner-scoped operation. Never return account IDs or the reverse list. |
 | `reports` | Private UUID ID, reporter Auth FK, one character, dispatch or reply target FK, reason, timestamps and moderation state. Require exactly one target at submission. Use nullable FKs with set-null on deletion, retain a restricted case record under an approved retention policy and index reporter, target and open cases by time. Derive reporter from Auth. Accept reports for visible content through a narrow operation. Only authorized moderation staff can read or change cases. |
 
-Before enabling deletion, preview cascading effects and define retention for replies by other people. Account deletion must coordinate storage cleanup first. Never delete an Auth user just to clear mobile data, since the website shares that identity.
+Before enabling deletion, preview cascading effects and define retention for replies by other people. Account deletion must coordinate storage cleanup first. Never delete an Auth user to clear local mobile data.
 
 ## Authorization independent of the UI
 
-Enable RLS before any exposure. Revoke broad table and function privileges from public, anonymous and authenticated roles first. Grant only the operations and columns needed by signed-in users. Deny anonymous access and require a non-null `auth.uid()` in every policy. Exclude anonymous Auth sessions if enabled in the shared project. Never trust an owner claim, route guard, editable user metadata or a client-supplied path. Keep privileged keys out of every client.
+Enable RLS before any exposure. Revoke broad table and function privileges from public, anonymous and authenticated roles first. Grant only the operations and columns needed by signed-in users. Deny anonymous access and require a non-null `auth.uid()` in every policy. Exclude anonymous Auth sessions if enabled in the mobile project. Never trust an owner claim, route guard, editable user metadata or a client-supplied path. Keep privileged keys out of every client.
 
-Define `owns(c)` as the stored character owner equaling the current Auth user. Define `visible(c)` as ownership or public visibility with no block in either direction. Apply both definitions inside the database. Keep account linkage private by withholding SELECT on `owner_id` and avoiding table-wide SELECT, wildcard projections and owner-based filters in the client. A private helper can answer whether the caller owns a character without returning its owner ID.
+Define `owns(c)` as the stored character owner equaling the current Auth user. Define `visible(c)` as ownership or public visibility with no block in either direction. Apply both definitions inside the database. Keep account linkage private by withholding SELECT on `owner_id` and avoiding table-wide SELECT, wildcard projections and owner-based filters in the client. The deployed zero-argument `asl_social.my_character_ids()` returns the authenticated caller’s character UUIDs through a private helper. The helper is owned by a non-login role limited to two columns and subject to its own owner-only RLS policy. No caller can supply a target account.
 
 | Operation | Characters | Dispatches |
 | --- | --- | --- |
@@ -53,7 +59,9 @@ Use a private bucket. Generate immutable object names such as `<character UUID>/
 
 Replace by uploading first, then switching the reference transactionally. Queue removal of the prior object only after commit. Capture paths before cascades and retry cleanup through the Storage API. Only authorized cleanup may delete detached objects. Never delete a still-referenced portrait.
 
-## Optional import from an authenticated collection
+## Future optional import from a mobile collection only
+
+Excluded from the beta. Website identities, historical project scopes and guest collections are never sources.
 
 1. **Ask first.** Reverify the session and bind the job to this project, user and collection. Exclude guest keys, guest photos, backups, credentials and preferences. Show selected characters, dispatches, images and field visibility. Require explicit upload consent. Default imported material to private and ask separately before publishing.
 2. **Preserve identity.** Current character IDs are name-derived slugs and dispatch IDs are local numeric strings. Neither is globally unique. Retain the original IDs locally and in a private import map. Preserve a valid source UUID as the server ID only through a trusted import operation after collision and ownership checks. Otherwise allocate a new UUID. Never attach by matching a name or an existing UUID alone.
@@ -63,6 +71,6 @@ Replace by uploading first, then switching the reference transactionally. Queue 
 
 ## Approval and test gate
 
-Use a separate approved test environment. Test through the API with anonymous, A and B identities plus two characters for A. Assert results and unchanged database state for denied requests. Include forged owners, reassigned authors, guessed IDs, private parent joins, hidden columns, owner-only edits, same-name characters across accounts, simultaneous import retries, interrupted photo uploads, logout mid-import, both directions of blocking, hidden reports, object listing and deletion cascades. Verify stable pagination at equal timestamps and no guest upload. Review grants and RLS before enabling any mobile writes.
+Use the verified mobile project for approved hosted beta tests. Test the current two-table scope first. Defer the tests for imports, media, blocks and replies until those features exist. Test through the API with anonymous, A and B identities plus two characters for A. Assert results and unchanged database state for denied requests. Include forged owners, reassigned authors, guessed IDs, private parent joins, hidden columns, owner-only edits, same-name characters across accounts, simultaneous import retries, interrupted photo uploads, logout mid-import, both directions of blocking, hidden reports, object listing and deletion cascades. Verify stable pagination at equal timestamps and no guest upload. Review grants and RLS before enabling any mobile writes.
 
 Relevant Supabase guidance covers [Auth user references](https://supabase.com/docs/guides/auth/managing-user-data), [row policies and private functions](https://supabase.com/docs/guides/database/postgres/row-level-security), [column privileges](https://supabase.com/docs/guides/database/postgres/column-level-security) and [Storage policies](https://supabase.com/docs/guides/storage/security/access-control).

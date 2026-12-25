@@ -42,7 +42,16 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Absurd Social Lab
 
-Read [ROADMAP.md](ROADMAP.md) and [the storage notes](src/services/README.md) before changing the product or its data. This repository owns the mobile app. Leave the sibling Next.js website untouched.
+Read [ROADMAP.md](ROADMAP.md) and [the storage notes](src/services/README.md) before changing the product or its data. This repository owns the mobile app. Leave the sibling Next.js website and its production Supabase project completely untouched. Never target them for queries, exports, configuration, migration, testing or recovery.
+
+### Independent mobile backend · 23 December 2026
+
+- Only use `absurd-social-lab-mobile` (`oqmigiosrpxesyonafgv`, eu-west-1). Pin the HTTPS origin in `src/auth/policy.ts` and the target in `supabase/tests/hosted.py`. Use explicit CLI targets. Do not rely on a cached link. No paid services or additional projects.
+- Start with fresh mobile accounts. Never copy, merge or reassign website accounts, sessions, guest data, previous collections or portraits. Keep prior local scopes intact. No production exports.
+- Follow the [mobile preflight](supabase/PREFLIGHT.md). Obtain explicit approval before remote database, API or Auth changes and test writes. Verify RLS with two real mobile test accounts before wiring the repository into the app. Never expose `asl_private` or owner IDs. Use only a publishable key and the verified member session in the app.
+- Keep the beta small. Preserve existing screens and guest functionality, private creation, explicit publication and the chronological feed for members. Run resource-heavy checks sequentially on the 8 GB laptop. Use the small disposable SQL runner instead of a full local stack.
+
+### Product and implementation
 
 - “Normal is optional.” Real photos, animal images, memes, illustrations, fictional characters and abstract images all belong. Users have no obligation to be funny or unconventional. Keep the public name provisional in app.json (expo.name), accessed through src/constants/brand.ts. Preserve the internal project name and identifiers.
 - Build a conversation-first social network where people introduce themselves as characters. Humor, fictional details, real photos and serious self-expression are equally welcome. Keep everything beyond a name optional and free-form.
@@ -51,15 +60,15 @@ Read [ROADMAP.md](ROADMAP.md) and [the storage notes](src/services/README.md) be
 - Keep shared styles and theme definitions in src/theme. Sunflower Yellow is the default. Preserve Black and White and Jungle Green.
 - Keep screens thin. Use useLab for state changes, src/logic for pure rules and src/services for storage and platform integrations. Preserve the startup read barrier, ordered writes, explicit schema migrations and author references. Add a restoration test for every schema change.
 - Keep application snapshots non-sensitive. Only encrypted native auth records may use AsyncStorage in the separate session adapter. Persist managed relative portrait filenames. Keep binary images out of JSON. Preserve prior portraits until the replacement snapshot saves.
-- Phase 3A uses Supabase Auth only. Keep the client and auth state in src/auth. Restore and verify before mounting a collection. Preserve Expo Router guards, logout, expiry handling and the distinction between pending confirmation and an authenticated session.
+- Phase 3A introduced Supabase Auth. Keep the client and auth state in src/auth. Restore and verify before mounting a collection. Preserve Expo Router guards, logout, expiry handling and the distinction between pending confirmation and an authenticated session.
 - Use only EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in ignored local environment files. Keep .env.example blank. Never embed privileged keys, copy website auth or log credentials, sessions or confirmation URLs. Keep the native PKCE callback absurdsociallabmobile://auth/confirm separate from browser redirects.
-- Keep the original guest key and portrait paths intact. Scope account storage, backups, portraits, active character and preferences by verified project and account. Remount the collection when identity changes. Never implicitly assign or upload guest data. Database access, remote storage and migration need a separate approved phase.
+- Keep the original guest key and portrait paths intact. Scope account storage, backups, portraits, active character and preferences by verified project and account. Remount the collection when identity changes. Never implicitly assign or upload guest data. Storage uploads and imports remain outside this beta.
 - Read the setup and verification sections in ROADMAP.md. Report mock, live service, bundle and physical device checks separately.
 - Run npm test with Node 24, npx expo lint, npx tsc --noEmit and npx expo-doctor after each stage. Distinguish web and bundle checks from real device tests.
 - Keep environment files, credentials, generated builds and dependency directories out of Git. Obtain approval for a commit. Never push without authorization.
 
-### Verification checkpoint · 17 December 2026
+### Verification checkpoint · 23 December 2026
 
-- `b65bc4e` aligns the four SDK 58 dependencies. [The verification record](ROADMAP.md#verification-record) lists versions, bundle checks, browser coverage and open acceptance tests. The 22 Node tests and browser exercises with simulated Auth responses passed. The owner confirmed live Supabase email/password login on a physical Samsung Android device. All other manual checks remain open, including iOS.
-- Test an existing confirmed account in the app before sending a registration email. Keep passwords, tokens and links out of chat and logs. Preserve the website callback `http://localhost:3000/auth/confirm`. Verify the installed native client handles the mobile scheme independently.
-- [Phase 3B](PHASE_3B.md) starts with local SQL preparation and isolated authorization tests. Keep account identity private, enforce ownership and visibility in the database, and require explicit consent and retry-safe ID mapping for authenticated imports. Preserve the original guest collection. Remote migrations, cloud writes and uploads require separate approval.
+- Phase 3B.5 is checkpoint `b12f20e`. [Phase 3B.7 and Phase 4](ROADMAP.md#phase-3b7-and-phase-4) passed hosted authorization and live web tests. Keep public signup disabled. Three reviewed migrations are deployed. Restore characters through the zero-argument `asl_social.my_character_ids()` and normal RLS reads. Never trust a device index or supply an account ID for ownership. See the [verification record](ROADMAP.md#verification-record) and [independent backend](ROADMAP.md#independent-mobile-backend). The Samsung login result applied to the previous backend only. Mobile-device acceptance remains open.
+- Test an existing confirmed mobile account before sending any registration email. Keep passwords, tokens and links out of chat and logs. Verify the installed native client handles the mobile scheme independently. Never modify website callbacks.
+- [Phase 3B](PHASE_3B.md) and [storage notes](src/services/README.md) define privacy, publication and restoration rules. Keep explicit consent and retry-safe mapping as prerequisites for any separately approved future local import.

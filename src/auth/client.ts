@@ -28,3 +28,10 @@ export function getClient() {
   });
   return client;
 }
+
+// No second Auth store. Resolve the verified token at request time, including
+// the second request of a community feed page. Do not retry uncertain writes.
+export function memberClient(accessToken: () => Promise<string>) {
+  if (!config) throw new Error('Accounts unavailable');
+  return createClient(config.url, config.publishableKey, { accessToken, db: { retry: false } });
+}

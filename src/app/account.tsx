@@ -10,7 +10,7 @@ export default function Account() {
       <Paragraph>{account.email}</Paragraph>
       <Paragraph>{account.confirmed ? 'Email confirmed' : 'Email confirmation pending'}</Paragraph>
     </Section>
-    <Paragraph>Your email is private. Characters, photos and dispatches are saved only on this device. Logging out keeps them here for your next login.</Paragraph>
+    <Paragraph>Your email is private. Characters and dispatches are saved to your mobile account. Only content you share is visible to other members. Guest data stays on this device.</Paragraph>
     <Logout />
   </Screen>;
 }

@@ -53,8 +53,6 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     <Action onPress={submit} disabled={busy || !email.trim() || !password}>
       {busy ? register ? 'Registering…' : 'Logging in…' : title}
     </Action>
-    {!busy && (register
-      ? <NavigationLink href="/login">Log in</NavigationLink>
-      : <NavigationLink href="/sign-up">Sign up</NavigationLink>)}
+    {!busy && register && <NavigationLink href="/login">Log in</NavigationLink>}
   </Screen>;
 }

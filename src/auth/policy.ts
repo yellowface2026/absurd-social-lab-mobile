@@ -3,17 +3,15 @@ export type AuthState =
   | { status: 'loading' | 'signedOut' | 'blocked' }
   | { status: 'signedIn'; account: Account };
 
+// A stale website environment must never restore a session or send credentials.
+const mobileProject = 'oqmigiosrpxesyonafgv.supabase.co';
+
 export function readConfig(url?: string, key?: string) {
   const publishableKey = key?.trim();
-  if (!url || !publishableKey || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) return null;
-  try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search ||
-      parsed.hash || parsed.pathname !== '/' || !/^[a-z0-9.-]+$/.test(parsed.hostname) || parsed.port) return null;
-    return { url: parsed.origin, project: parsed.hostname, publishableKey };
-  } catch {
-    return null;
-  }
+  const origin = 'https://' + mobileProject;
+  if (url?.trim() !== origin && url?.trim() !== origin + '/') return null;
+  if (!publishableKey || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) return null;
+  return { url: origin, project: mobileProject, publishableKey };
 }
 
 export function accessFor(state: AuthState, guest: boolean) {

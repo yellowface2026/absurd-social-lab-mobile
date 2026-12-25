@@ -24,6 +24,7 @@ psql=(psql -X -q -v ON_ERROR_STOP=1)
 "${psql[@]}" -v full=false -f rollback.sql
 "${psql[@]}" --single-transaction -f ../migrations/20261217002321_dispatches.sql
 "${psql[@]}" -v full=true -f rollback.sql
+"${psql[@]}" --single-transaction -f ../migrations/20261223222000_my_character_ids.sql
 "${psql[@]}" -f authorization.sql
 
 # Exercise a logical restore with a populated parent/child pair and actual ACLs.
@@ -53,14 +54,16 @@ set role authenticated;
 set request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":false}';
 do $$
 begin
-  if (select count(*) from asl_social.characters c join asl_social.dispatches d
+  if asl_social.my_character_ids() is distinct from array(select id from asl_social.characters)
+     or (select count(*) from asl_social.characters c join asl_social.dispatches d
       on d.character_id = c.id where c.display_name = 'Restore' and d.content = 'Retained') <> 1
     then raise exception 'Missing restored author or dispatch'; end if;
 end $$;
 set request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","is_anonymous":false}';
 do $$
 begin
-  if exists (select id from asl_social.characters) or exists (select id from asl_social.dispatches)
+  if asl_social.my_character_ids() is distinct from '{}'::uuid[]
+     or exists (select id from asl_social.characters) or exists (select id from asl_social.dispatches)
      or has_column_privilege('asl_social.characters', 'owner_id', 'SELECT')
     then raise exception 'Restored privacy checks failed'; end if;
 end $$;

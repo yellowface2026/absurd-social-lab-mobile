@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Deliberately separate from LabData. No snapshot, portrait or import API.
-type Visibility = 'private' | 'community';
+export type Visibility = 'private' | 'community';
 const attributeKeys = [
   'species', 'occupation', 'ability', 'weakness', 'alignment', 'mission', 'backstory',
 ] as const;
@@ -143,7 +143,43 @@ export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, l
       .select(dispatchColumns).abortSignal(lifetime), dispatch);
   }
 
+  async function dispatchPage(before: FeedCursor | undefined, size: number, authorId?: string) {
+    check(Number.isInteger(size) && size >= 1 && size <= 30);
+    const table = db.from('dispatches').select(dispatchColumns);
+    const query = (authorId === undefined ? table.eq('visibility', 'community') : table.eq('character_id', uuid(authorId)))
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(size + 1);
+    if (before) {
+      const date = timestamp(before.created_at);
+      query.or(`created_at.lt.${date},and(created_at.eq.${date},id.lt.${uuid(before.id)})`);
+    }
+    const page = await rows(query.abortSignal(lifetime), dispatch);
+    active();
+    const last = page[size - 1];
+    const next = page.length > size ? { created_at: last.created_at, id: last.id } : null;
+    return { page: page.slice(0, size), next };
+  }
+
   return {
+    async myCharacters() {
+      // Only server-issued IDs from this verified session can enter the picker.
+      // Load normal profile projections under the existing RLS in bounded batches.
+      const ids = await rows(db.rpc('my_character_ids').abortSignal(lifetime), uuid);
+      const found = new Map<string, CloudCharacter>();
+      for (let i = 0; i < ids.length; i += 50) {
+        const batch = ids.slice(i, i + 50);
+        const page = await rows(db.from('characters').select(characterColumns)
+          .in('id', batch).abortSignal(lifetime), character);
+        for (const item of page) {
+          check(batch.includes(item.id));
+          found.set(item.id, item);
+        }
+      }
+      active();
+      return [...found.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    characterPosts(id: string, before?: FeedCursor) {
+      return dispatchPage(before, 30, id);
+    },
     getCharacter(id: string) {
       return one(db.from('characters').select(characterColumns).eq('id', uuid(id))
         .abortSignal(lifetime), character);
@@ -176,19 +212,9 @@ export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, l
       return updateDispatch(id, { visibility: visibility(value) });
     },
     async communityFeed(before?: FeedCursor, size = 20) {
-      check(Number.isInteger(size) && size >= 1 && size <= 30);
-      const query = db.from('dispatches').select(dispatchColumns).eq('visibility', 'community')
-        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(size + 1);
-      if (before) {
-        const date = timestamp(before.created_at);
-        query.or(`created_at.lt.${date},and(created_at.eq.${date},id.lt.${uuid(before.id)})`);
-      }
-      const page = await rows(query.abortSignal(lifetime), dispatch);
-      active();
       // Advance over hidden parents too. A short or empty page can still have a cursor.
-      const last = page[size - 1];
-      const next = page.length > size ? { created_at: last.created_at, id: last.id } : null;
-      const posts = page.slice(0, size).filter(post => post.visibility === 'community');
+      const { page, next } = await dispatchPage(before, size);
+      const posts = page.filter(post => post.visibility === 'community');
       const ids = [...new Set(posts.map(post => post.character_id))];
       // The embedded composite join needs owner_id. Keep that column inaccessible.
       const authors = ids.length ? await rows(db.from('characters').select(characterColumns)
@@ -203,3 +229,5 @@ export function createSocialRepository(client: Pick<SupabaseClient, 'schema'>, l
     },
   };
 }
+
+export type SocialRepository = ReturnType<typeof createSocialRepository>;

@@ -4,17 +4,20 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { accessFor, accountScope, authMessage, readConfig, registrationResult } from '../src/auth/policy.ts';
 import { watchSession } from '../src/auth/session.ts';
 
-test('configuration requires a clean HTTPS origin and a publishable key', () => {
-  const url = 'https://test.invalid';
+test('only the independent mobile origin and a publishable key can start Auth', () => {
+  const host = 'oqmigiosrpxesyonafgv.supabase.co';
+  const url = 'https://' + host;
   const key = 'sb_publishable_' + 'fixture';
   assert.equal(readConfig(), null);
   assert.equal(readConfig(url), null);
   assert.equal(readConfig(url, ' '), null);
   assert.equal(readConfig(url, 'unsupported'), null);
-  for (const bad of ['bad', 'http://test.invalid', url + '/auth', url + '?a=1', 'https://user@test.invalid']) {
+  for (const bad of ['bad', 'http://' + host, url + '/auth', url + '?a=1', 'https://user@' + host,
+    'https://dqqrpojcdogfrxcygier.supabase.co', 'https://other.supabase.co', url + '.invalid']) {
     assert.equal(readConfig(bad, key), null);
   }
-  assert.equal(readConfig(url + '/', key).project, 'test.invalid');
+  assert.deepEqual(readConfig(url + '/', key), { url, project: host, publishableKey: key });
+  assert.equal(readConfig(url, key).project, host);
 });
 
 test('protected routes only open for the appropriate mode', () => {
@@ -164,4 +167,21 @@ test('resuming after expiry locks the collection until a refreshed identity is v
   await tick();
   assert.equal(latest().status, 'blocked');
   assert.equal(latest().account, undefined);
+});
+
+test('social requests use only the last verified token for this exact account', async t => {
+  const { watcher, emit } = observe(t, session(first), async () => verified(first));
+  assert.throws(() => watcher.tokenFor(first));
+  await tick();
+  assert.equal(watcher.tokenFor(first), first);
+  assert.throws(() => watcher.tokenFor(second));
+  emit('TOKEN_REFRESHED', { ...session(first), access_token: 'fresh' });
+  assert.equal(watcher.tokenFor(first), first);
+  await tick();
+  assert.equal(watcher.tokenFor(first), 'fresh');
+  emit('SIGNED_IN', session(second));
+  assert.throws(() => watcher.tokenFor(first));
+  assert.throws(() => watcher.tokenFor(second));
+  await tick();
+  assert.throws(() => watcher.tokenFor(second));
 });

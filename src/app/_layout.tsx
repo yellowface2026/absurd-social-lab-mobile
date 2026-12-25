@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from '@/auth/provider';
 import { Logout } from '@/components/logout';
 import { Action, Paragraph, Screen } from '@/components/screen';
 import { displayName } from '@/constants/brand';
-import { LabProvider, useLab, useRestoreLab } from '@/services/lab';
+import { LabProvider, MemberLab, useLab, useRestoreLab } from '@/services/lab';
 import { CorruptData, UnsupportedVersion } from '@/services/storage';
 import { defaultTheme, fonts } from '@/theme';
 import { LabThemeProvider, useLabTheme } from '@/theme/provider';
@@ -31,6 +31,17 @@ function SessionGate() {
     </Screen>
   </SafeAreaView>;
   // Drop the previous navigation history, drafts and local state on every switch.
+  if (access.account) return <MemberLab key={scope} fallback={(failed, onRetry) => (
+    <SafeAreaView>
+      <Screen title={failed ? 'Could not load your characters' : 'Opening the lab…'}>
+        {failed && <>
+          <Paragraph>Check your connection and try again. Your saved data is unchanged.</Paragraph>
+          <Action onPress={onRetry}>Retry</Action>
+          <Logout />
+        </>}
+      </Screen>
+    </SafeAreaView>
+  )}><RestoredApp /></MemberLab>;
   return access.lab ? <Collection key={scope} scope={scope} /> : <LabStack />;
 }
 
@@ -87,7 +98,9 @@ function LabStack() {
       </Stack.Protected>
       <Stack.Protected guard={access.auth}>
         <Stack.Screen name="login" options={{ title: 'Log in' }} />
-        <Stack.Screen name="sign-up" options={{ title: 'Sign up' }} />
+        <Stack.Protected guard={false}>
+          <Stack.Screen name="sign-up" options={{ title: 'Sign up' }} />
+        </Stack.Protected>
         <Stack.Screen name="auth/confirm" options={{ title: 'Email confirmation' }} />
       </Stack.Protected>
     </Stack>

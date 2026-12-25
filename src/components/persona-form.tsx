@@ -28,7 +28,7 @@ export function PersonaForm({ character, onSaved, onCancel }: {
   onCancel?: () => void;
 }) {
   const { scope } = useAuth();
-  const { personas, savePersona } = useLab();
+  const { personas, savePersona, cloud } = useLab();
   const { styles } = useLabTheme();
   const [draft, setDraft] = useState<CharacterInput>(() => ({
     name: character?.name ?? '',
@@ -69,13 +69,16 @@ export function PersonaForm({ character, onSaved, onCancel }: {
   }
 
   async function submit() {
+    if (busy) return;
+    setPhotoError('');
     setBusy(true);
     try {
       const photo = preview ? await storePortrait(scope, preview) : draft.photo;
-      savePersona({ ...draft, photo }, character?.id);
+      await savePersona({ ...draft, photo }, character?.id);
       onSaved?.();
     } catch {
-      setPhotoError('Could not save your portrait. Check free space and try again.');
+      setPhotoError(cloud ? 'Could not confirm the save. Check your connection and character name.'
+        : 'Could not save your portrait. Check free space and try again.');
     } finally {
       setBusy(false);
     }
@@ -84,15 +87,15 @@ export function PersonaForm({ character, onSaved, onCancel }: {
   return <>
     <View style={styles.row}>
       <Portrait name={draft.name} photo={draft.photo} preview={preview} />
-      <View style={[styles.controls, styles.grow]}>
+      {!cloud && <View style={[styles.controls, styles.grow]}>
         <Text accessibilityRole="button" disabled={busy} style={styles.link} onPress={pick}>
           {draft.photo || preview ? 'Replace photo' : 'Choose photo'}
         </Text>
         {!!(draft.photo || preview) && <Text accessibilityRole="button" disabled={busy}
           style={styles.link} onPress={remove}>Remove photo</Text>}
-      </View>
+      </View>}
     </View>
-    {busy && <Text style={styles.meta}>Preparing portrait…</Text>}
+    {busy && <Text style={styles.meta}>{cloud ? 'Saving character…' : 'Preparing portrait…'}</Text>}
     {!!photoError && <Text accessibilityRole="alert" style={styles.meta}>{photoError}</Text>}
     <Field label="Character name" placeholder="Dr. Puddle" editable={!busy} value={draft.name} maxLength={48}
       onChangeText={name => setDraft(prev => ({ ...prev, name }))} />
@@ -109,6 +112,8 @@ export function PersonaForm({ character, onSaved, onCancel }: {
       {character ? 'Save changes' : 'Create character'}
     </Action>
     {onCancel && <Action onPress={onCancel} disabled={busy}>Cancel</Action>}
-    <Text style={styles.meta}>Characters and dispatches stay on this device.</Text>
+    <Text style={styles.meta}>{cloud
+      ? character?.visibility === 'community' ? 'Saved changes will be visible to members.' : 'Saved privately to your account.'
+      : 'Characters and dispatches stay on this device.'}</Text>
   </>;
 }

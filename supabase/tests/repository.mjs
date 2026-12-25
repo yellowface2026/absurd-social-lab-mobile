@@ -31,7 +31,7 @@ const exited = once(server, 'exit');
 // Bypass HTTP networking completely, including for unexpected paths.
 function localFetch(url, options) {
   const { pathname, search } = new URL(url);
-  assert.match(pathname, /^\/rest\/v1\/(characters|dispatches)$/);
+  assert.match(pathname, /^\/rest\/v1\/(characters|dispatches|rpc\/my_character_ids)$/);
   return new Promise((resolve, reject) => {
     const req = request({
       socketPath, path: pathname.slice('/rest/v1'.length) + search, method: options.method,
@@ -83,6 +83,10 @@ try {
   assert.equal(draft.visibility, 'private');
   await assert.rejects(a.setDispatchVisibility(draft.id, 'community'), /failed/);
   await a.setCharacterVisibility(first.id, 'community');
+  const restored = await a.myCharacters();
+  assert.ok(restored.some(c => c.id === first.id));
+  assert.ok(restored.some(c => c.id === second.id));
+  assert.deepEqual((await b.myCharacters()).map(c => c.id), [other.id]);
   await assert.rejects(b.getDispatch(draft.id), /unavailable/);
   await assert.rejects(b.createDispatch(first.id, { content: 'Forged' }), /failed/);
   await assert.rejects(b.editCharacter(first.id, { display_name: 'Hijacked' }), /unavailable/);
@@ -103,6 +107,25 @@ try {
   assert.deepEqual(next.items.map(item => item.dispatch.id), [post.id]);
   assert.equal(next.next, null);
   assert.equal(next.items[0].dispatch.mood, 'calm');
+  assert.deepEqual((await b.characterPosts(first.id)).page.map(p => p.id), [newest.id, post.id]);
+  assert.deepEqual((await a.characterPosts(first.id)).page.map(p => p.id), [newest.id, post.id, draft.id]);
+  await b.setCharacterVisibility(other.id, 'community');
+  const freshA = member('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  const recovered = await freshA.myCharacters();
+  assert.ok(recovered.some(c => c.id === first.id && c.visibility === 'community'));
+  assert.ok(recovered.some(c => c.id === second.id && c.visibility === 'private'));
+  assert.ok(!recovered.some(c => c.id === other.id));
+  assert.deepEqual((await b.myCharacters()).map(c => c.id), [other.id]);
+  const reply = await b.createDispatch(other.id, { content: 'From B' });
+  await b.setDispatchVisibility(reply.id, 'community');
+  for (const viewer of [a, b]) {
+    assert.deepEqual((await viewer.communityFeed()).items.map(item => item.dispatch.id),
+      [reply.id, newest.id, post.id]);
+  }
+  await b.setDispatchVisibility(reply.id, 'private');
+  await assert.rejects(a.getDispatch(reply.id), /unavailable/);
+  await assert.rejects(a.editDispatch(reply.id, { content: 'Denied' }), /unavailable/);
+  assert.equal((await b.getDispatch(reply.id)).content, 'From B');
   await a.setCharacterVisibility(first.id, 'private');
   await assert.rejects(b.getDispatch(post.id), /unavailable/);
   assert.deepEqual((await b.communityFeed()).items, []);

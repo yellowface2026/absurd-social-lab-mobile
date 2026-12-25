@@ -91,7 +91,21 @@ select pg_temp.ok((select created_at=:'post_created' and updated_at>created_at a
   from asl_social.dispatches where id=:'post_id'), 'dispatch timestamps');
 \echo PASS: owner edits, private parent rule, timestamps and dispatch validation
 
+select pg_temp.ok(asl_social.my_character_ids() =
+  array(select id from asl_social.characters order by id), 'A recovers private and published IDs');
+select pg_temp.denied('select asl_private.my_character_ids()');
+select pg_temp.denied('select asl_social.my_character_ids(null::uuid)', '42883');
+select pg_temp.ok(not pg_has_role(current_user, 'asl_character_reader', 'MEMBER')
+  and not has_schema_privilege('asl_character_reader','asl_private','CREATE')
+  and not has_column_privilege('asl_character_reader','asl_social.characters','display_name','SELECT')
+  and not has_table_privilege('asl_character_reader','asl_social.characters','DELETE')
+  and (select not (rolcanlogin or rolbypassrls or rolsuper) from pg_roles where rolname='asl_character_reader'),
+  'reader has no bypass or client membership');
+reset role;
+select pg_temp.ok(not has_function_privilege('anon','asl_social.my_character_ids()', 'EXECUTE')
+  and not has_function_privilege('anon','asl_private.my_character_ids()', 'EXECUTE'), 'anon cannot execute');
 set local role anon;
+select pg_temp.denied('select asl_social.my_character_ids()');
 select pg_temp.denied('select id from asl_social.characters');
 select pg_temp.denied('select id from asl_social.dispatches');
 select pg_temp.denied($q$insert into asl_social.characters(display_name) values ('Guest')$q$);
@@ -99,11 +113,14 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","is_anonymous":true}';
 select pg_temp.ok(not exists(select id from asl_social.characters)
   and not exists(select id from asl_social.dispatches), 'anonymous sign-in hidden');
+select pg_temp.ok(asl_social.my_character_ids()='{}'::uuid[], 'anonymous sign-in hidden in ID list');
 select pg_temp.denied($q$insert into asl_social.characters(display_name) values ('Guest')$q$);
 set local request.jwt.claims = '{"is_anonymous":false}';
 select pg_temp.ok(not exists(select id from asl_social.characters), 'missing subject');
+select pg_temp.ok(asl_social.my_character_ids()='{}'::uuid[], 'missing subject in ID list');
 set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}';
 select pg_temp.ok(not exists(select id from asl_social.dispatches), 'missing account type');
+select pg_temp.ok(asl_social.my_character_ids()='{}'::uuid[], 'missing account type in ID list');
 set local request.jwt.claims = '{"sub":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","is_anonymous":false}';
 select pg_temp.denied($q$insert into asl_social.characters(display_name) values ('Missing account')$q$, '23503');
 \echo PASS: unauthenticated, anonymous Auth and incomplete claims denied
@@ -112,6 +129,7 @@ set local request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","i
 select pg_temp.ok((select count(*)=1 and bool_and(id=:'a_id') from asl_social.characters)
   and (select count(*)=1 and bool_and(id=:'post_id') from asl_social.dispatches),
   'only community rows visible');
+select pg_temp.ok(asl_social.my_character_ids()='{}'::uuid[], 'B has no IDs even when A is visible');
 -- B can see the published rows. Verify column privacy separately from RLS.
 select pg_temp.ok(not has_column_privilege('asl_social.characters','owner_id','SELECT')
   and not has_column_privilege('asl_social.dispatches','owner_id','SELECT'),
@@ -140,6 +158,8 @@ with changed as (update asl_social.dispatches set content='Hijack' returning id)
 with changed as (delete from asl_social.dispatches returning id)
   select pg_temp.ok(not exists(select from changed), 'B cannot delete A dispatches');
 insert into asl_social.characters(display_name) values ('Rowan') returning id \gset b_
+select pg_temp.ok(asl_social.my_character_ids()=array[:'b_id'::uuid], 'B receives only B IDs');
+\echo PASS: caller-only IDs, private and public ownership, no impersonation or anonymous access
 insert into asl_social.dispatches(character_id,content) values (:'b_id','Only B') returning id \gset bpost_
 select pg_temp.denied(format('update asl_social.dispatches set character_id=%L where id=%L', :'a_id', :'bpost_id'));
 \echo PASS: B reads published rows only, cannot write through A, may reuse a display name

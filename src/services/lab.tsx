@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { saveCharacter } from '@/logic/personas';
 import { defaultTheme, themes, type ThemeId } from '@/theme';
 import type { CharacterInput, Status } from '@/types/models';
+import { useCloudLab } from './cloud-lab';
 import { deletePortrait } from './portrait-files';
 import { createLocalStore, type LabData, type LabRepository } from './storage';
 
@@ -60,12 +61,22 @@ function useLabState(initial: LabData, repository: LabRepository) {
   }
 
   return {
-    personas, active, selectPersona, savePersona, statuses, post, themeId: preferences.themeId, setTheme,
+    cloud: null, personas, active, selectPersona, savePersona, statuses, post, themeId: preferences.themeId, setTheme,
     failed, retrySave: () => setRetry(value => value + 1),
   };
 }
 
-const LabContext = createContext<ReturnType<typeof useLabState> | null>(null);
+type Lab = ReturnType<typeof useLabState> | NonNullable<ReturnType<typeof useCloudLab>['lab']>;
+const LabContext = createContext<Lab | null>(null);
+
+export function MemberLab({ children, fallback }: {
+  children: ReactNode;
+  fallback: (failed: boolean, retry: () => void) => ReactNode;
+}) {
+  const { lab, error, retry } = useCloudLab();
+  if (!lab) return fallback(error, retry);
+  return <LabContext.Provider value={lab}>{children}</LabContext.Provider>;
+}
 
 export function LabProvider({ children, initial, repository }: {
   children: ReactNode; initial: LabData; repository: LabRepository;
